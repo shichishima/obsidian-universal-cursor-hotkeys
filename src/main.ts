@@ -621,6 +621,13 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyAddButton: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
 				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
 				basesTableContainer: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
+				// Pure caret-index arithmetic (clamped to [0, el.value.length])
+				// -- unlike Home/End or cursor-up/down, char movement has no
+				// "which line" ambiguity: crossing a \n is just crossing one
+				// more index, exactly matching real Emacs Ctrl-F/B's own
+				// end-of-line-wraps-to-next-line behavior. Safe to reuse
+				// as-is for a genuinely multi-line <textarea>.
+				plainTextarea: el => this.propertyKeyMoveChar(el as HTMLTextAreaElement, false),
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorLeft(editor); },
 			},
 			'cursor-right': {
@@ -636,6 +643,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyAddButton: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
 				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
 				basesTableContainer: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
+				// See cursor-left's own identical comment above.
+				plainTextarea: el => this.propertyKeyMoveChar(el as HTMLTextAreaElement, true),
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorRight(editor); },
 			},
 			'cursor-top': {
@@ -2290,7 +2299,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		el.setSelectionRange(start, end, target >= anchor ? 'forward' : 'backward');
 	}
 
-	private propertyKeyMoveChar(el: HTMLInputElement, forward: boolean) {
+	private propertyKeyMoveChar(el: TextEditableElement, forward: boolean) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.isKillChaining = false;
 		const caret = this.propertyKeyCaret(el);
