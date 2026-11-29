@@ -160,7 +160,14 @@ type ElementSurfaceId =
 	| 'title' | 'propertyText' | 'propertyMultiInput' | 'propertyMultiPill'
 	| 'propertyKey' | 'propertyCheckbox' | 'propertyNumber' | 'propertyDate'
 	| 'propertyDatetime' | 'propertyHeading' | 'propertyAddButton' | 'propertyRow'
-	| 'basesTableContainer';
+	| 'basesTableContainer' | 'plainTextarea';
+
+// HTMLInputElement and HTMLTextAreaElement expose the exact same
+// selectionStart/End/Direction/value/setSelectionRange surface -- the
+// propertyKeyXxx family below (originally written for the property NAME
+// <input>) is generic over this shared shape, which is also what the
+// `plainTextarea` matrix surface reuses it for.
+type TextEditableElement = HTMLInputElement | HTMLTextAreaElement;
 
 // `title` alone uses `.closest()` rather than `.matches()` -- confirmed
 // via grep across every existing checkCallback that this asymmetry is
@@ -181,6 +188,20 @@ const ELEMENT_SURFACE_DETECTORS: Record<ElementSurfaceId, (el: HTMLElement) => H
 	propertyAddButton:   el => el.matches(PROPERTY_ADD_BUTTON_SELECTOR) ? el : null,
 	propertyRow:         el => el.matches(PROPERTY_ROW_SELECTOR) ? el : null,
 	basesTableContainer: el => el.matches(BASES_TABLE_CONTAINER_SELECTOR) ? el : null,
+	// Generic -- ANY plain <textarea>, not just Excalidraw's own
+	// `textarea.excalidraw-wysiwyg`, so any third-party plugin's own
+	// textarea widget gets the same Emacs commands for free. Confirmed
+	// safe against Obsidian's own core textarea usages (rename-textarea,
+	// copy-search-result-textarea, debug-textarea, file-recovery-text):
+	// none of them lose anything by this, since once a bare/modified key
+	// is bound to ANY command it's unconditionally swallowed app-wide
+	// regardless of this matrix's own decision (see
+	// project_key_upgrades_qsa_delegation_architecture memory) -- adding
+	// textarea coverage only ever replaces "swallowed and nothing
+	// happens" with "swallowed and UCH's own Emacs command runs," never
+	// the other way around. Deliberately NOT narrowed to
+	// `.excalidraw-wysiwyg` or any other plugin-specific class.
+	plainTextarea:       el => el.tagName === 'TEXTAREA' ? el : null,
 };
 const ELEMENT_SURFACE_IDS = Object.keys(ELEMENT_SURFACE_DETECTORS) as ElementSurfaceId[];
 
@@ -630,6 +651,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: el => this.propertyMoveWordOrEscapeToPill(el, true),
 				propertyKey: el => this.propertyKeyMoveWord(el as HTMLInputElement, true),
 				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
+				plainTextarea: el => this.propertyKeyMoveWord(el as HTMLTextAreaElement, true),
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorWord(editor, true); },
 			},
 			'word-left': {
@@ -639,6 +661,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: el => this.propertyMoveWordOrEscapeToPill(el, false),
 				propertyKey: el => this.propertyKeyMoveWord(el as HTMLInputElement, false),
 				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
+				plainTextarea: el => this.propertyKeyMoveWord(el as HTMLTextAreaElement, false),
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorWord(editor, false); },
 			},
 			'select-all': {
@@ -650,6 +673,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: el => this.titleDeleteChar(el),
 				propertyMultiInput: el => this.titleDeleteChar(el),
 				propertyKey: el => this.propertyKeyDeleteChar(el as HTMLInputElement),
+				plainTextarea: el => this.propertyKeyDeleteChar(el as HTMLTextAreaElement),
 				editor: editor => { if (this.isComposing(editor)) return; this.deleteChar(editor); },
 			},
 			'transpose-chars': {
@@ -713,6 +737,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: el => this.titleKillRegion(el),
 				propertyMultiInput: el => this.titleKillRegion(el),
 				propertyKey: el => this.propertyKeyKillRegion(el as HTMLInputElement),
+				plainTextarea: el => this.propertyKeyKillRegion(el as HTMLTextAreaElement),
 				editor: editor => { if (this.isComposing(editor)) return; this.killRegion(editor); },
 			},
 			'copy-region': {
@@ -721,6 +746,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: el => this.titleCopyRegion(el),
 				propertyMultiInput: el => this.titleCopyRegion(el),
 				propertyKey: el => this.propertyKeyCopyRegion(el as HTMLInputElement),
+				plainTextarea: el => this.propertyKeyCopyRegion(el as HTMLTextAreaElement),
 				editor: editor => { if (this.isComposing(editor)) return; this.copyRegion(editor); },
 			},
 			'kill-line': {
@@ -729,6 +755,14 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: el => this.titleKillLine(el),
 				propertyMultiInput: el => this.titleKillLine(el),
 				propertyKey: el => this.propertyKeyKillLine(el as HTMLInputElement),
+				// propertyKeyKillLine kills to the end of the VALUE, not the
+				// end of the current LINE -- identical for property NAME's
+				// own single-line value, but a genuinely multi-line
+				// <textarea> (e.g. Excalidraw's own text widget) would kill
+				// past following lines too, a real Emacs-semantics gap kept
+				// here deliberately rather than silently redesigned; needs
+				// its own line-aware rewrite if this surfaces as a problem.
+				plainTextarea: el => this.propertyKeyKillLine(el as HTMLTextAreaElement),
 				editor: editor => { if (this.isComposing(editor)) return; this.killLine(editor); },
 			},
 			'kill-word-left': {
@@ -738,6 +772,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: el => this.titleKillWord(el, false),
 				propertyKey: el => this.propertyKeyKillWord(el as HTMLInputElement, false),
 				propertyMultiPill: el => this.propertyPillKillWord(el, false),
+				plainTextarea: el => this.propertyKeyKillWord(el as HTMLTextAreaElement, false),
 				editor: editor => { if (this.isComposing(editor)) return; this.killWord(editor, false); },
 			},
 			'kill-word-right': {
@@ -747,6 +782,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: el => this.titleKillWord(el, true),
 				propertyKey: el => this.propertyKeyKillWord(el as HTMLInputElement, true),
 				propertyMultiPill: el => this.propertyPillKillWord(el, true),
+				plainTextarea: el => this.propertyKeyKillWord(el as HTMLTextAreaElement, true),
 				editor: editor => { if (this.isComposing(editor)) return; this.killWord(editor, true); },
 			},
 			'uppercase-word': {
@@ -765,6 +801,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: el => void this.titleYank(el),
 				propertyKey: el => void this.propertyKeyYank(el as HTMLInputElement),
 				propertyMultiPill: el => void this.propertyPillYank(el),
+				plainTextarea: el => void this.propertyKeyYank(el as HTMLTextAreaElement, false),
 				editor: editor => { if (this.isComposing(editor)) return; void this.yank(editor); },
 			},
 			// basesTableContainer: false here only stops this plugin from
@@ -829,13 +866,28 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: el => this.titleSetMark(el),
 				propertyMultiInput: el => this.titleSetMark(el),
 				propertyKey: el => this.propertyKeySetMark(el as HTMLInputElement),
+				plainTextarea: el => this.propertyKeySetMark(el as HTMLTextAreaElement),
 				// Bases' cell-selection-mode Ctrl-Space ("select column") is
 				// NOT an Obsidian command at all -- a plain addEventListener
 				// ('keydown', ...) on .bases-table-container, gated on the
 				// REAL event's own defaultPrevented. Unlike the Properties
 				// row/heading/Add-button group above (where Ctrl-Space has
-				// no meaning), Bases DOES have a native action here, so this
-				// must return false and let the real keydown reach it.
+				// no meaning), Bases DOES have a native action here -- but
+				// returning `false` does NOT actually let the real keydown
+				// reach it (re-confirmed 2026-11-29 against Obsidian 1.14.4
+				// AND 1.15.1's own HotkeyManager.executeCommand/onTrigger:
+				// checkCallback's true/false return during the real,
+				// non-checking dispatch is never read by any of this --
+				// once a baked hotkey matches, preventDefault() always
+				// fires regardless). This is CONFIRMED UNFIXABLE by a plain
+				// checkCallback cell, same architectural wall as bare
+				// Home/End and Page Up/Down above -- `false` is kept here
+				// only as "considered, not claimed" documentation, not
+				// because it changes dispatch behavior. See
+				// project_key_upgrades_qsa_delegation_architecture memory;
+				// basesSetMarkSelectColumn.e2e.ts's own 2 failures are this
+				// bug, not flakiness. Needs the (b') scope-push/strip-
+				// restore mechanism once that's built, not a code fix here.
 				basesTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.setMark(editor); },
 			},
@@ -855,6 +907,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: quitTitleLikeThenRefocus,
 				propertyMultiPill: quitTitleLikeThenRefocus,
 				propertyKey: el => { this.propertyKeyKeyboardQuit(el as HTMLInputElement); quitRefocus(el); },
+				// No quitRefocus here -- that's Properties/Bases-panel chrome
+				// (focus the row/container "exited" into), meaningless for a
+				// generic <textarea> with no such panel structure around it.
+				plainTextarea: el => this.propertyKeyKeyboardQuit(el as HTMLTextAreaElement),
 				propertyCheckbox: quitRefocus,
 				propertyNumber: quitRefocus,
 				propertyDate: quitRefocus,
@@ -2206,19 +2262,24 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// doesn't apply to its internal text at all. Works through the
 	// input's own selectionStart/End/Direction triple instead, which
 	// plays the same anchor/focus role a native Selection's anchor/focus
-	// does for the contenteditable case.
-	private propertyKeyCaret(el: HTMLInputElement): number {
+	// does for the contenteditable case. Signatures below accept
+	// TextEditableElement (not just HTMLInputElement) since
+	// HTMLTextAreaElement exposes the exact same selectionStart/End/
+	// Direction/value/setSelectionRange surface -- this is also what the
+	// generic `plainTextarea` matrix surface reuses for any plain
+	// <textarea> (e.g. Excalidraw's own text-editing widget).
+	private propertyKeyCaret(el: TextEditableElement): number {
 		return el.selectionDirection === 'backward' ? (el.selectionStart ?? 0) : (el.selectionEnd ?? 0);
 	}
 
-	private propertyKeyAnchor(el: HTMLInputElement): number {
+	private propertyKeyAnchor(el: TextEditableElement): number {
 		return el.selectionDirection === 'backward' ? (el.selectionEnd ?? 0) : (el.selectionStart ?? 0);
 	}
 
 	// Mirrors Selection.modify's own 'move' vs 'extend' branch: mark
 	// inactive fully collapses to target; mark active grows from the
 	// existing anchor instead.
-	private propertyKeySelect(el: HTMLInputElement, target: number) {
+	private propertyKeySelect(el: TextEditableElement, target: number) {
 		if (!this.markActive) {
 			el.setSelectionRange(target, target);
 			return;
@@ -2248,7 +2309,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// input's .value string — rather than titleMoveWord's native
 	// Selection.modify('word', ...), which has no equivalent for a plain
 	// <input>'s internal text. No-ops at the value's own start/end.
-	private propertyKeyMoveWord(el: HTMLInputElement, forward: boolean) {
+	private propertyKeyMoveWord(el: TextEditableElement, forward: boolean) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.isKillChaining = false;
 		const caret = this.propertyKeyCaret(el);
@@ -2259,7 +2320,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 
 	// Ctrl-Space: arms markActive and collapses to the current caret —
 	// the input-selection equivalent of titleSetMark.
-	private propertyKeySetMark(el: HTMLInputElement) {
+	private propertyKeySetMark(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		const caret = this.propertyKeyCaret(el);
 		this.markActive = true;
@@ -2270,7 +2331,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// input-selection equivalent of titleKeyboardQuit. Does NOT touch
 	// focus itself; the native Escape dispatch at the call site handles
 	// the actual exit to item-selection mode.
-	private propertyKeyKeyboardQuit(el: HTMLInputElement) {
+	private propertyKeyKeyboardQuit(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		const caret = this.propertyKeyCaret(el);
 		this.markActive = false;
@@ -2280,7 +2341,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// Ctrl-K: kills from caret to the end of the value, ignoring any
 	// active region — same "always from point" convention as
 	// titleKillLine.
-	private propertyKeyKillLine(el: HTMLInputElement) {
+	private propertyKeyKillLine(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
 		const caret = this.propertyKeyCaret(el);
@@ -2297,7 +2358,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// Alt-Backspace/Alt-D: kills one word left/right from the caret,
 	// discarding any active region first. prepend = !forward matches
 	// titleKillWord's own buffer-order convention for consecutive kills.
-	private propertyKeyKillWord(el: HTMLInputElement, forward: boolean) {
+	private propertyKeyKillWord(el: TextEditableElement, forward: boolean) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
 		const doc = el.ownerDocument;
@@ -2317,7 +2378,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// entirely (matches titleDeleteChar). If a non-empty selection
 	// already exists, deletes exactly that; if collapsed, extends one
 	// character forward first, then deletes.
-	private propertyKeyDeleteChar(el: HTMLInputElement) {
+	private propertyKeyDeleteChar(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
 		const doc = el.ownerDocument;
@@ -2331,7 +2392,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 
 	// Alt-W (Copy region): copies the active selection without mutating
 	// the value, same as titleCopyRegion.
-	private propertyKeyCopyRegion(el: HTMLInputElement) {
+	private propertyKeyCopyRegion(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		if (el.selectionStart === el.selectionEnd) return; // nothing selected
 		const text = el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0);
@@ -2346,7 +2407,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// Ctrl-W (Kill region): same as titleKillRegion, operating on the
 	// input's own active selectionStart/End rather than a native
 	// Selection.
-	private propertyKeyKillRegion(el: HTMLInputElement) {
+	private propertyKeyKillRegion(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		if (el.selectionStart === el.selectionEnd) return; // nothing selected
 		const doc = el.ownerDocument;
@@ -2361,8 +2422,11 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// Ctrl-Y (Yank): reads the OS clipboard (falling back to the
 	// kill-ring if that throws, same as titleYank), replacing any active
 	// selection. Strips embedded newlines for the same reason titleYank
-	// does.
-	private async propertyKeyYank(el: HTMLInputElement) {
+	// does -- the property NAME input (and title) are genuinely single-
+	// line, so an embedded newline would only corrupt the value; a plain
+	// <textarea> can legitimately hold multiple lines, so its own
+	// `plainTextarea` cell below passes stripNewlines=false instead.
+	private async propertyKeyYank(el: TextEditableElement, stripNewlines = true) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
 		this.isKillChaining = false;
@@ -2373,7 +2437,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			raw = this.killCache;
 		}
 		if (!raw) return;
-		const text = raw.replace(/\n/g, '');
+		const text = stripNewlines ? raw.replace(/\n/g, '') : raw;
 		if (!text) return;
 		execCommandCompat(el.ownerDocument, 'insertText', text);
 	}

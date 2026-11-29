@@ -4701,3 +4701,28 @@ range's head, not the pre-kill selection. The existing 6 tests above
 all still pass unaffected (none of their post-undo states had an
 active selection to begin with, so the added collapse call is a no-op
 for them).
+
+## 2026-11-29: correction — `basesSetMarkSelectColumn.e2e.ts`'s 2 failures are NOT flaky
+
+Every "pre-existing flaky specs" list earlier in this file that
+includes `basesSetMarkSelectColumn.e2e.ts` (1)/(2) is **wrong about
+that one entry**: it is a confirmed, deterministic, root-caused bug,
+not flakiness. Re-verified directly against Obsidian's own extracted
+`app.js` across both 1.14.4 and 1.15.1:
+`HotkeyManager.executeCommand`/`onTrigger` always return `true`/`false`
+respectively (hence `preventDefault()` always fires) once any baked
+hotkey matches the pressed combo — `checkCallback`'s own true/false
+return during the real (non-checking) dispatch is never consulted at
+all. `set-mark`'s `basesTableContainer: false` cell (and this test's
+own original header comment, now corrected) were built on the wrong
+assumption that returning `false` lets the real keydown reach Bases'
+native Ctrl-Space listener — it doesn't; `false` has zero effect on
+key delivery versus `true`-and-no-op, same confirmed-unfixable wall as
+bare Home/End and Page Up/Down vs. Bases elsewhere in this suite.
+`propertyCtrlG.e2e.ts`(7) and `propertyNameEdit.e2e.ts`(2)/(12) were
+spot-checked and do NOT appear to share this cause (test (7)
+deliberately binds nothing to Escape at all) — left as still
+unexplained/flaky, not re-diagnosed. See the
+`project_key_upgrades_qsa_delegation_architecture` memory for the full
+investigation and the (b') scope-push/strip-restore plan this now
+needs; no code fix lands here until that mechanism exists.
