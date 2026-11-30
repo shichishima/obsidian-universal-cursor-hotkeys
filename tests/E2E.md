@@ -4726,3 +4726,73 @@ unexplained/flaky, not re-diagnosed. See the
 `project_key_upgrades_qsa_delegation_architecture` memory for the full
 investigation and the (b') scope-push/strip-restore plan this now
 needs; no code fix lands here until that mechanism exists.
+
+## 2026-11-30: Set-mark stuck armed after a mouse-click exit from Excalidraw's text-edit widget
+
+User-reported: inside Excalidraw's own `<textarea>` (now reachable via
+the `plainTextarea` surface), arming Set-mark (Ctrl-Space) then exiting
+edit mode with a plain mouse click elsewhere on the canvas (no Escape
+press) left `markActive` stuck `true`. Confirmed live via a throwaway
+diagnostic before fixing: a real Escape press correctly cleared it
+(already worked), but a canvas click did not.
+
+Root cause: `markActive` only had 4 clearing paths —
+`active-leaf-change` (leaf granularity, too coarse for a focus change
+within the SAME leaf), CM6's own `updateListener` (only fires for a
+real CM6 transaction), a passive `keydown` listener for
+Escape/Backspace/Delete, and this plugin's own command handlers. None
+of these fire for a plain mouse click moving focus from Excalidraw's
+textarea back to its canvas `<div>`: not a leaf change, not a CM6
+transaction, not a keydown, and `maybeAutoArmNativeMark`'s own
+mouseup-time check only touches `markActive` for elements matching its
+`PROPERTY_KEY_EDIT_SELECTOR`/`NATIVE_SELECTION_EXTEND_TARGET_SELECTOR`
+sets, which don't include Excalidraw's own elements.
+
+Fix: clear `markActive` unconditionally in the existing global
+`mousedown` listener, alongside the `isKillChaining`/`_recenterStep`
+resets already there — same "intervening action" precedent already
+used for Backspace/Delete. Confirmed safe for the drag-to-select auto-
+arm case (`maybeAutoArmNativeMark`'s own `mouseup` handler
+unconditionally recomputes `markActive` from the resulting selection
+whenever `_isPointerDown` is true, overwriting whatever this sets at
+`mousedown`).
+
+✅ `excalidrawSetMarkMouseExit.e2e.ts` (new, this fix): (1) a real
+Escape exiting the textarea clears `markActive` (control case, already
+worked pre-fix); (2) clicking elsewhere on the canvas with no Escape
+also clears it (red pre-fix, green post-fix). Both confirmed via a
+standalone `wdio run` invocation with `obsidian-excalidraw-plugin`
+temporarily added to `plugins` — see the infra note below for why this
+file stays OUT of the bundled specs array.
+
+**Infra finding, not this fix's own bug — re-confirms an already-known
+gotcha:** permanently adding `obsidian-excalidraw-plugin` to this
+suite's shared `plugins` list (so every spec in the bundled array gets
+it installed, not just this one file) broke 12 OTHERWISE-PASSING tests
+across `multicellCaseConversion.e2e.ts`/
+`multicellSelectionArrowClear.e2e.ts`/`setMarkEscapeKeydown.e2e.ts`/
+`killChainSplitPaneEcho.e2e.ts` — confirmed via a rigorous A/B (same 12
+failures reproduced identically with this fix both present AND
+removed; same 12 tests ALL passed again once Excalidraw was taken back
+out of `plugins`, fix still in place). This is the exact same root
+cause already documented in the `project_e2e_test_infra` memory's
+"2026-11-28, Excalidraw added to the vault" entry: Excalidraw can
+auto-open its own modal on PLUGIN LOAD (gated on a setting that never
+matches a fresh vault copy), which stays open for the whole suite and
+focus-traps/blocks real pointer clicks for every OTHER spec underneath
+it unless dismissed globally in a `before` hook — the multi-cell
+mouse-drag failures here match that memory's own symptom list exactly.
+This branch's `wdio.conf.mts` has no such `before` hook yet. Resolution
+for now: `wdio.conf.mts`'s `plugins`/`specs` stay exactly as committed
+(no Excalidraw); this one spec is run on its own via a standalone
+invocation when Excalidraw coverage needs re-verifying, e.g.:
+`npx wdio run ./tests/e2e/wdio.conf.mts --spec ./tests/e2e/specs/excalidrawSetMarkMouseExit.e2e.ts`
+after temporarily adding `{ id: "obsidian-excalidraw-plugin", version: "2.29.4" }`
+to that one line. Revisit bundling it for real once 0.14.0's own
+Excalidraw-dependent work (native-key-fallback) needs broader automated
+coverage — likely wants its own separate `wdio.conf` rather than
+sharing this one's `plugins` list.
+
+Full E2E suite (clean `wdio.conf.mts`, no Excalidraw): 303 passing, 5
+failing — exactly the baseline 5 pre-existing flaky specs tracked
+above, confirming this fix introduces no regressions.

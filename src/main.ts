@@ -1234,6 +1234,22 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		this.registerDomEvent(doc, 'mousedown', (e: MouseEvent) => {
 			this.isKillChaining = false;
 			this._recenterStep = 0;
+			// Unconditional clear, same rationale as the Escape/Backspace/
+			// Delete keydown listener below: a plain click away from
+			// wherever Set-mark was armed is an intervening action none of
+			// this plugin's own commands ever see, so nothing else clears
+			// it. Confirmed as a real gap via Excalidraw's own text-edit
+			// widget (clicking elsewhere on the canvas to exit edit mode,
+			// with no Escape press, left markActive stuck true) — that
+			// widget isn't covered by maybeAutoArmNativeMark's own
+			// selectors below, and clicking its canvas isn't a leaf change
+			// or a CM6 transaction either, so none of markActive's other
+			// clearing paths fire. Safe even for a drag-to-select inside a
+			// widget maybeAutoArmNativeMark DOES recognize: its own mouseup
+			// handler below unconditionally recomputes markActive from the
+			// resulting selection whenever _isPointerDown is true,
+			// overwriting whatever this sets here.
+			this.markActive = false;
 			// feat/native-widget-shift-arrow-auto-arm: stands in for CM6's
 			// own 'select.pointer' transaction tag, consulted below by
 			// maybeAutoArmNativeMark. isTrusted-gated — see
