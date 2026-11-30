@@ -422,6 +422,15 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// NOT currently on has no meaning for that side's own coordinate
 	// space until actually converted at the point of crossing.
 	private propertyGoalX: number | null = null;
+	// Goal column for Ctrl-P/N through a plainTextarea's own logical
+	// lines (plain character-offset-within-line, NOT a pixel X like
+	// titleGoalX/propertyGoalX above -- there's no Selection API/
+	// getClientRects() inside a <textarea> to measure a visual column
+	// with, so this intentionally only tracks LOGICAL (\n-delimited)
+	// lines for now, same simplification as plainTextareaLineBounds
+	// below. Reset to null by every other plainTextarea-reachable
+	// command, same invalidation shape as isKillChaining.
+	private plainTextareaGoalColumn: number | null = null;
 	private killCache: string = '';
 	private _recenterStep = 0; // 0=center, 1=top, 2=bottom
 
@@ -547,6 +556,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: el => this.titleMoveToLineBoundary(el, false),
 				propertyMultiInput: el => this.titleMoveToLineBoundary(el, false),
 				propertyKey: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, false),
+				// Logical-line-only -- see plainTextareaLineBounds' own comment.
+				plainTextarea: el => this.plainTextareaMoveToLineBoundary(el as HTMLTextAreaElement, false),
 				// Bases' cell-selection-mode bare Home/End ("jump to first/
 				// last column") is a plain addEventListener('keydown', ...)
 				// on .bases-table-container, not an Obsidian command --
@@ -566,6 +577,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: el => this.titleMoveToLineBoundary(el, true),
 				propertyMultiInput: el => this.titleMoveToLineBoundary(el, true),
 				propertyKey: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, true),
+				plainTextarea: el => this.plainTextareaMoveToLineBoundary(el as HTMLTextAreaElement, true),
 				basesTableContainer: false, // see cursor-home's own identical cell above
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorEnd(editor); },
 			},
@@ -577,6 +589,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyKey: el => this.propertyMoveLineOrNoop(el, false),
 				propertyDate: el => this.propertyMoveLineOrNoop(el, false),
 				propertyDatetime: el => this.propertyMoveLineOrNoop(el, false),
+				plainTextarea: el => this.plainTextareaMoveLine(el as HTMLTextAreaElement, false),
 				propertyHeading: el => this.propertyHeadingEscapeToTitle(el),
 				// isBareArrowKeyUpgradeSelfBound guards against self-collision:
 				// if a Key Upgrade binds this exact bare key to this exact
@@ -602,6 +615,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyKey: el => this.propertyMoveLineOrNoop(el, true),
 				propertyDate: el => this.propertyMoveLineOrNoop(el, true),
 				propertyDatetime: el => this.propertyMoveLineOrNoop(el, true),
+				plainTextarea: el => this.plainTextareaMoveLine(el as HTMLTextAreaElement, true),
 				propertyHeading: el => this.propertyHeadingCtrlN(el),
 				propertyAddButton: el => this.propertyAddButtonEscapeToBody(el),
 				propertyRow: el => { if (this.isBareArrowKeyUpgradeSelfBound('cursor-down')) this.propertyRowMoveDown(el); else this.propertyNativeArrowFallback(el, 'ArrowDown'); },
@@ -2326,6 +2340,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private propertyKeyMoveChar(el: TextEditableElement, forward: boolean) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null; // horizontal-intent move, not a vertical-goal continuation
 		const caret = this.propertyKeyCaret(el);
 		const target = forward ? Math.min(caret + 1, el.value.length) : Math.max(caret - 1, 0);
 		this.propertyKeySelect(el, target);
@@ -2334,7 +2349,66 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private propertyKeyMoveToLineBoundary(el: HTMLInputElement, forward: boolean) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null; // horizontal-intent move, not a vertical-goal continuation
 		this.propertyKeySelect(el, forward ? el.value.length : 0);
+	}
+
+	// Multi-line counterpart of propertyKeyMoveToLineBoundary above, for
+	// a plainTextarea's own LOGICAL (\n-delimited) lines -- jumping to
+	// the whole value's start/end like the single-line version above
+	// would be wrong for a <textarea> with more than one line. Visual-
+	// line-wrap-awareness (matching real Home/End inside a <textarea>
+	// exactly) is intentionally NOT attempted here: that needs a hidden
+	// mirror-div pixel-measurement technique (no Selection API/
+	// getClientRects() inside a <textarea> to measure with, unlike
+	// titleMoveToLineBoundary's contenteditable equivalent), deferred
+	// until there's a real need for it.
+	private plainTextareaLineBounds(value: string, offset: number): { start: number; end: number } {
+		const start = value.lastIndexOf('\n', offset - 1) + 1; // 0 if no earlier \n
+		const nextNewline = value.indexOf('\n', offset);
+		const end = nextNewline === -1 ? value.length : nextNewline;
+		return { start, end };
+	}
+
+	private plainTextareaMoveToLineBoundary(el: HTMLTextAreaElement, forward: boolean) {
+		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null; // horizontal-intent move, not a vertical-goal continuation
+		const { start, end } = this.plainTextareaLineBounds(el.value, this.propertyKeyCaret(el));
+		this.propertyKeySelect(el, forward ? end : start);
+	}
+
+	// Ctrl-P/N inside a plainTextarea: same logical-line restriction as
+	// plainTextareaMoveToLineBoundary above. plainTextareaGoalColumn is
+	// a plain character-offset-within-line (not a pixel X), persisted
+	// across a consecutive Ctrl-P/N run the same way titleGoalX is, so
+	// crossing a short line in the middle of a run doesn't lose the
+	// original column. A no-op at the first/last line, matching
+	// ANY_ITEM_SELECTION_NOOP's "claim and no-op" convention elsewhere
+	// for a target with nowhere further to go.
+	private plainTextareaMoveLine(el: HTMLTextAreaElement, forward: boolean) {
+		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.isKillChaining = false;
+		const value = el.value;
+		const caret = this.propertyKeyCaret(el);
+		const current = this.plainTextareaLineBounds(value, caret);
+		const column = this.plainTextareaGoalColumn ?? (caret - current.start);
+
+		let targetStart: number, targetEnd: number;
+		if (forward) {
+			if (current.end >= value.length) { this.plainTextareaGoalColumn = null; return; } // already the last line
+			targetStart = current.end + 1;
+			const nextNewline = value.indexOf('\n', targetStart);
+			targetEnd = nextNewline === -1 ? value.length : nextNewline;
+		} else {
+			if (current.start === 0) { this.plainTextareaGoalColumn = null; return; } // already the first line
+			targetEnd = current.start - 1; // the \n just before this line
+			targetStart = value.lastIndexOf('\n', targetEnd - 1) + 1;
+		}
+
+		const target = targetStart + Math.min(column, targetEnd - targetStart);
+		this.propertyKeySelect(el, target);
+		this.plainTextareaGoalColumn = column; // persist across a consecutive run
 	}
 
 	// Alt-B/Alt-F: reuses findWordSpanOnLine (word-segmentation.ts) — the
@@ -2345,6 +2419,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private propertyKeyMoveWord(el: TextEditableElement, forward: boolean) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null; // horizontal-intent move, not a vertical-goal continuation
 		const caret = this.propertyKeyCaret(el);
 		const span = findWordSpanOnLine(el.value, caret, forward);
 		const target = span ? (forward ? span.to : span.from) : caret;
@@ -2355,6 +2430,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// the input-selection equivalent of titleSetMark.
 	private propertyKeySetMark(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.plainTextareaGoalColumn = null; // arming the mark is not a vertical-goal continuation
 		const caret = this.propertyKeyCaret(el);
 		this.markActive = true;
 		el.setSelectionRange(caret, caret);
@@ -2366,6 +2442,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// the actual exit to item-selection mode.
 	private propertyKeyKeyboardQuit(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.plainTextareaGoalColumn = null;
 		const caret = this.propertyKeyCaret(el);
 		this.markActive = false;
 		el.setSelectionRange(caret, caret);
@@ -2377,6 +2454,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private propertyKeyKillLine(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
+		this.plainTextareaGoalColumn = null;
 		const caret = this.propertyKeyCaret(el);
 		const doc = el.ownerDocument;
 		if (caret >= el.value.length) { el.setSelectionRange(caret, caret); return; } // already at the end
@@ -2394,6 +2472,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private propertyKeyKillWord(el: TextEditableElement, forward: boolean) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
+		this.plainTextareaGoalColumn = null;
 		const doc = el.ownerDocument;
 		const caret = this.propertyKeyCaret(el);
 		const span = findWordSpanOnLine(el.value, caret, forward);
@@ -2414,6 +2493,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private propertyKeyDeleteChar(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
+		this.plainTextareaGoalColumn = null;
 		const doc = el.ownerDocument;
 		if (el.selectionStart === el.selectionEnd) {
 			const caret = el.selectionStart ?? 0;
@@ -2431,6 +2511,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const text = el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0);
 		this.markActive = false;
 		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null;
 		const caret = this.propertyKeyCaret(el);
 		el.setSelectionRange(caret, caret);
 		this.updateKillCache(text);
@@ -2448,6 +2529,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		execCommandCompat(doc, 'delete');
 		this.markActive = false;
 		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null;
 		this.updateKillCache(text);
 		navigator.clipboard.writeText(this.killCache).catch(() => {});
 	}
@@ -2463,6 +2545,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
 		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null;
 		let raw: string;
 		try {
 			raw = await navigator.clipboard.readText();

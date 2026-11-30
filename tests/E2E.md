@@ -4838,3 +4838,55 @@ on their own, and the very next full-suite rerun returned to the
 normal 302/6 baseline — treated as a one-off environmental fluke
 (the machine had run 4 back-to-back 8-9 minute full suites this
 session already), not a regression.
+
+## 2026-11-30: plainTextarea Home/End/Ctrl-N/P (② step 2, logical lines only)
+
+Completes the remaining ② (plainTextarea surface) work left over from
+the earlier commits this same session: cursor-home/cursor-end/cursor-
+up/cursor-down now reach any plain `<textarea>` too, not just cursor-
+left/right. Reusing `propertyKeyMoveToLineBoundary`'s single-line logic
+as-is would be wrong for a multi-line `<textarea>` (it jumps to the
+whole value's start/end), so this adds dedicated
+`plainTextareaLineBounds`/`plainTextareaMoveToLineBoundary`/
+`plainTextareaMoveLine` helpers operating on LOGICAL (`\n`-delimited)
+lines only -- explicitly NOT visual-line-wrap-aware (that needs a
+hidden mirror-div pixel-measurement technique, no Selection API/
+`getClientRects()` available inside a `<textarea>` the way
+`titleMoveToLineBoundary` has for contenteditable; deferred as a
+known, agreed-on follow-up, not attempted here). Ctrl-N/P also track a
+`plainTextareaGoalColumn` (a character offset within the line, not a
+pixel X like `titleGoalX`/`propertyGoalX`) across a consecutive run,
+reset to `null` by every other plainTextarea-reachable command — same
+invalidation shape as `isKillChaining`.
+
+✅ `plainTextareaMultilineMovement.e2e.ts` (new): tested against a bare
+`<textarea>` injected directly into `document.body` rather than
+Excalidraw's own widget — the `plainTextarea` surface detector only
+checks `activeElement.tagName === 'TEXTAREA'`, so it needs no real
+Obsidian view/leaf around it, and a bare injected element is a more
+faithful stand-in for an arbitrary unknown plugin's own widget. (1)
+Ctrl-A/E jump to the current logical line's own start/end, not the
+whole value's; (2) Ctrl-N/P move a logical line, clamping to a shorter
+line's own length, and correctly remember the ORIGINAL goal column
+across a 3-press up/down/up run rather than drifting to the shorter
+line's own end; (3) a no-op at the first/last line; (4) Set-mark +
+Ctrl-N extends a real selection across logical lines.
+
+A full-suite run returned 271 passing / 41 failing, almost every
+title-field spec among them, immediately preceded by a flood of
+`WebDriverError: javascript error: No tab group found` starting 3
+seconds into the run (a WebDriver/Electron window-management error,
+not a test assertion) — a different-looking but same-category
+environmental failure as the 46-failure cluster logged earlier this
+file (this was the 6th consecutive long E2E run that session). Isolated
+reruns of `titleKillLine.e2e.ts` and this fix's own
+`plainTextareaMultilineMovement.e2e.ts` (run together, 2 parallel
+workers) both passed cleanly immediately after — confirming no
+regression. A clean full-suite re-run afterward: 307 passing, 5
+failing — exactly the baseline 5 pre-existing flaky specs (307 = the
+baseline 303 + this fix's own 4 new tests). The same "No tab group
+found" warning appeared 93 times in this clean run's own log too,
+confirming it's a noisy-but-usually-harmless WebDriver warning that
+only cascades into real failures when something else (likely real
+concurrent use of the user's own, separate, actually-open Obsidian
+window) aligns with it — not inherently fatal on its own.
