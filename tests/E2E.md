@@ -4796,3 +4796,45 @@ sharing this one's `plugins` list.
 Full E2E suite (clean `wdio.conf.mts`, no Excalidraw): 303 passing, 5
 failing — exactly the baseline 5 pre-existing flaky specs tracked
 above, confirming this fix introduces no regressions.
+
+## 2026-11-30: Ctrl-G (keyboard-quit) inside a plainTextarea never actually exited the widget
+
+User-reported, same session as the fix above: inside Excalidraw's
+text-edit `<textarea>`, Ctrl-G cleared `markActive`/collapsed the
+caret (`propertyKeyKeyboardQuit`'s own job) but never exited edit
+mode. Root cause: the `plainTextarea` matrix cell for `keyboard-quit`
+called only `propertyKeyKeyboardQuit`, with no `quitRefocus` (there's
+no Properties/Bases row to refocus into for a generic `<textarea>`)
+and nothing standing in for it — the comment at the cell explained why
+`quitRefocus` didn't apply but never substituted an actual exit path.
+
+Fix: added an `escapeRedispatch` call alongside
+`propertyKeyKeyboardQuit` for this cell — the same confirmed-working
+synthetic-Escape redispatch already used for
+`propertyHeading`/`propertyRow`/`propertyAddButton`/
+`basesTableContainer`. Safe because Excalidraw's own text-edit exit
+reacts to a real Escape via its own JS listener (not a browser-native
+default action — this is the exact axis-1-JS-driven case established
+in the `project_key_upgrades_qsa_delegation_architecture` memory), and
+Escape is a distinct key from Ctrl-G so there's no self-collision.
+
+✅ `excalidrawSetMarkMouseExit.e2e.ts` test (3) (added to the same
+file as the mousedown fix above, renamed its describe block to cover
+both): Ctrl-G now exits the textarea, confirmed red pre-fix / green
+post-fix, verified via a standalone `wdio run` invocation (same
+reason as above — Excalidraw stays out of the bundled `plugins`/specs
+array).
+
+Full E2E suite (clean `wdio.conf.mts`): 302 passing, 6 failing — the
+baseline 5 plus `undoInCellVLStale.e2e.ts`, already documented
+multiple times elsewhere in this file as pre-existing cross-spec
+flakiness (this fix never touches table/cell undo logic at all). A
+separate full-suite run this same session returned 262 passing / 46
+failing with a huge, structurally unrelated failure cluster (every
+title-field command, several multi-cursor kill/yank specs); isolated
+reruns of two representative specs from that cluster
+(`titleKillLine.e2e.ts`, `killYankMultiCursor.e2e.ts`) passed cleanly
+on their own, and the very next full-suite rerun returned to the
+normal 302/6 baseline — treated as a one-off environmental fluke
+(the machine had run 4 back-to-back 8-9 minute full suites this
+session already), not a regression.

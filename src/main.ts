@@ -916,10 +916,18 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: quitTitleLikeThenRefocus,
 				propertyMultiPill: quitTitleLikeThenRefocus,
 				propertyKey: el => { this.propertyKeyKeyboardQuit(el as HTMLInputElement); quitRefocus(el); },
-				// No quitRefocus here -- that's Properties/Bases-panel chrome
-				// (focus the row/container "exited" into), meaningless for a
-				// generic <textarea> with no such panel structure around it.
-				plainTextarea: el => this.propertyKeyKeyboardQuit(el as HTMLTextAreaElement),
+				// quitRefocus doesn't apply here -- that's Properties/Bases-
+				// panel chrome (focus the row/container "exited" into),
+				// meaningless for a generic <textarea> with no such panel
+				// structure around it. escapeRedispatch instead: a generic
+				// <textarea>'s own host widget (e.g. Excalidraw's text-edit
+				// mode) exits on a real Escape via its own JS listener, not
+				// a browser-native default action, and Escape is a distinct
+				// key from Ctrl-G so this doesn't self-collide -- same
+				// confirmed-working redispatch shape already used below for
+				// propertyHeading/propertyRow/propertyAddButton/
+				// basesTableContainer.
+				plainTextarea: el => { this.propertyKeyKeyboardQuit(el as HTMLTextAreaElement); escapeRedispatch(el); },
 				propertyCheckbox: quitRefocus,
 				propertyNumber: quitRefocus,
 				propertyDate: quitRefocus,

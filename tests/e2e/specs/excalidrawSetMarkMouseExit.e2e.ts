@@ -18,7 +18,19 @@ import { describe, it, after } from 'mocha'
 // Escape already worked before this fix (it already went through the
 // existing passive keydown listener) -- kept here as a same-shape
 // control case, not because it needed fixing.
-describe('Excalidraw: Set-mark armed inside the text-edit widget clears on exit', function () {
+//
+// Also covers a second, related gap found the same session: Ctrl-G
+// (keyboard-quit) inside a plainTextarea only cleared markActive and
+// collapsed the caret -- it never actually exited the textarea, since
+// the plainTextarea matrix cell had no quitRefocus call (there's no
+// Properties/Bases row to refocus into) and nothing stood in for it.
+// Fixed by adding an escapeRedispatch call there too: Excalidraw's own
+// text-edit-mode exit reacts to a real Escape via its own JS listener
+// (not a browser-native default action), and Escape is a distinct key
+// from Ctrl-G so there's no self-collision -- the same confirmed-
+// working redispatch shape already used for propertyHeading/
+// propertyRow/propertyAddButton/basesTableContainer.
+describe('Excalidraw: text-edit widget exit behavior (Set-mark clearing, Ctrl-G)', function () {
 	const createdPaths: string[] = []
 
 	after(async function () {
@@ -35,6 +47,7 @@ describe('Excalidraw: Set-mark armed inside the text-edit widget clears on exit'
 		const activeFilePath = await browser.executeObsidian(async ({ app }) => {
 			const hm = (app as any).hotkeyManager
 			hm.setHotkeys('universal-cursor-hotkeys:set-mark', [{ modifiers: ['Ctrl'], key: ' ' }])
+			hm.setHotkeys('universal-cursor-hotkeys:keyboard-quit', [{ modifiers: ['Ctrl'], key: 'G' }])
 			hm.bake()
 			await (app as any).commands.executeCommandById('obsidian-excalidraw-plugin:excalidraw-autocreate')
 			return app.workspace.getActiveFile()?.path ?? null
@@ -133,5 +146,20 @@ describe('Excalidraw: Set-mark armed inside the text-edit widget clears on exit'
 
 		await expect(await activeElementTag()).not.toBe('TEXTAREA')
 		await expect(await readMarkActive()).toBe(false)
+	})
+
+	it('(3) Ctrl-G exits the textarea via escapeRedispatch, not just a local caret collapse', async function () {
+		await enterTextEdit(500, 'quit')
+		await expect(await activeElementTag()).toBe('TEXTAREA')
+
+		await browser.keys(['Control', ' '])
+		await browser.pause(150)
+		await expect(await readMarkActive()).toBe(true)
+
+		await browser.keys(['Control', 'g'])
+		await browser.pause(300)
+
+		await expect(await readMarkActive()).toBe(false)
+		await expect(await activeElementTag()).not.toBe('TEXTAREA')
 	})
 })
