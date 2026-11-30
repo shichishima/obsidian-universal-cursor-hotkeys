@@ -160,7 +160,7 @@ type ElementSurfaceId =
 	| 'title' | 'propertyText' | 'propertyMultiInput' | 'propertyMultiPill'
 	| 'propertyKey' | 'propertyCheckbox' | 'propertyNumber' | 'propertyDate'
 	| 'propertyDatetime' | 'propertyHeading' | 'propertyAddButton' | 'propertyRow'
-	| 'basesTableContainer' | 'plainTextarea';
+	| 'basesTableContainer' | 'plainTextarea' | 'plainInput';
 
 // HTMLInputElement and HTMLTextAreaElement expose the exact same
 // selectionStart/End/Direction/value/setSelectionRange surface -- the
@@ -202,6 +202,18 @@ const ELEMENT_SURFACE_DETECTORS: Record<ElementSurfaceId, (el: HTMLElement) => H
 	// the other way around. Deliberately NOT narrowed to
 	// `.excalidraw-wysiwyg` or any other plugin-specific class.
 	plainTextarea:       el => el.tagName === 'TEXTAREA' ? el : null,
+	// Generic -- ANY plain <input> whose type genuinely supports text
+	// selection (selectionStart/End/setSelectionRange throw or return
+	// null on the other types -- number/date/email/checkbox/etc. --
+	// same reason propertyNumber/propertyDate/propertyCheckbox above are
+	// their own narrow selectors rather than falling through to here).
+	// password is EXCLUDED deliberately, unlike every other type here:
+	// Kill/Copy region would put the password's own plaintext into the
+	// shared kill-ring and the real OS clipboard, a real exposure this
+	// plugin shouldn't cause even though the field's own native
+	// behavior already allows manual copy -- erring toward not touching
+	// password fields at all rather than relying on that symmetry.
+	plainInput:          el => el.tagName === 'INPUT' && ['text', 'search', 'tel', 'url'].includes((el as HTMLInputElement).type) ? el : null,
 };
 const ELEMENT_SURFACE_IDS = Object.keys(ELEMENT_SURFACE_DETECTORS) as ElementSurfaceId[];
 
@@ -558,6 +570,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyKey: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, false),
 				// Logical-line-only -- see plainTextareaLineBounds' own comment.
 				plainTextarea: el => this.plainTextareaMoveToLineBoundary(el as HTMLTextAreaElement, false),
+				// A plain <input> is always single-line -- same whole-
+				// value jump as propertyKey above, not the multi-line
+				// plainTextarea variant.
+				plainInput: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, false),
 				// Bases' cell-selection-mode bare Home/End ("jump to first/
 				// last column") is a plain addEventListener('keydown', ...)
 				// on .bases-table-container, not an Obsidian command --
@@ -578,6 +594,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: el => this.titleMoveToLineBoundary(el, true),
 				propertyKey: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, true),
 				plainTextarea: el => this.plainTextareaMoveToLineBoundary(el as HTMLTextAreaElement, true),
+				plainInput: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, true),
 				basesTableContainer: false, // see cursor-home's own identical cell above
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorEnd(editor); },
 			},
@@ -590,6 +607,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyDate: el => this.propertyMoveLineOrNoop(el, false),
 				propertyDatetime: el => this.propertyMoveLineOrNoop(el, false),
 				plainTextarea: el => this.plainTextareaMoveLine(el as HTMLTextAreaElement, false),
+				plainInput: true, // always single-line -- no vertical concept, same as propertyKey/propertyDate above
 				propertyHeading: el => this.propertyHeadingEscapeToTitle(el),
 				// isBareArrowKeyUpgradeSelfBound guards against self-collision:
 				// if a Key Upgrade binds this exact bare key to this exact
@@ -616,6 +634,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyDate: el => this.propertyMoveLineOrNoop(el, true),
 				propertyDatetime: el => this.propertyMoveLineOrNoop(el, true),
 				plainTextarea: el => this.plainTextareaMoveLine(el as HTMLTextAreaElement, true),
+				plainInput: true, // see cursor-up's own identical cell above
 				propertyHeading: el => this.propertyHeadingCtrlN(el),
 				propertyAddButton: el => this.propertyAddButtonEscapeToBody(el),
 				propertyRow: el => { if (this.isBareArrowKeyUpgradeSelfBound('cursor-down')) this.propertyRowMoveDown(el); else this.propertyNativeArrowFallback(el, 'ArrowDown'); },
@@ -642,6 +661,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// end-of-line-wraps-to-next-line behavior. Safe to reuse
 				// as-is for a genuinely multi-line <textarea>.
 				plainTextarea: el => this.propertyKeyMoveChar(el as HTMLTextAreaElement, false),
+				plainInput: el => this.propertyKeyMoveChar(el as HTMLInputElement, false),
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorLeft(editor); },
 			},
 			'cursor-right': {
@@ -659,6 +679,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				basesTableContainer: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
 				// See cursor-left's own identical comment above.
 				plainTextarea: el => this.propertyKeyMoveChar(el as HTMLTextAreaElement, true),
+				plainInput: el => this.propertyKeyMoveChar(el as HTMLInputElement, true),
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorRight(editor); },
 			},
 			'cursor-top': {
@@ -675,6 +696,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyKey: el => this.propertyKeyMoveWord(el as HTMLInputElement, true),
 				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
 				plainTextarea: el => this.propertyKeyMoveWord(el as HTMLTextAreaElement, true),
+				plainInput: el => this.propertyKeyMoveWord(el as HTMLInputElement, true),
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorWord(editor, true); },
 			},
 			'word-left': {
@@ -685,6 +707,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyKey: el => this.propertyKeyMoveWord(el as HTMLInputElement, false),
 				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
 				plainTextarea: el => this.propertyKeyMoveWord(el as HTMLTextAreaElement, false),
+				plainInput: el => this.propertyKeyMoveWord(el as HTMLInputElement, false),
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorWord(editor, false); },
 			},
 			'select-all': {
@@ -697,6 +720,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: el => this.titleDeleteChar(el),
 				propertyKey: el => this.propertyKeyDeleteChar(el as HTMLInputElement),
 				plainTextarea: el => this.propertyKeyDeleteChar(el as HTMLTextAreaElement),
+				plainInput: el => this.propertyKeyDeleteChar(el as HTMLInputElement),
 				editor: editor => { if (this.isComposing(editor)) return; this.deleteChar(editor); },
 			},
 			'transpose-chars': {
@@ -761,6 +785,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: el => this.titleKillRegion(el),
 				propertyKey: el => this.propertyKeyKillRegion(el as HTMLInputElement),
 				plainTextarea: el => this.propertyKeyKillRegion(el as HTMLTextAreaElement),
+				plainInput: el => this.propertyKeyKillRegion(el as HTMLInputElement),
 				editor: editor => { if (this.isComposing(editor)) return; this.killRegion(editor); },
 			},
 			'copy-region': {
@@ -770,6 +795,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: el => this.titleCopyRegion(el),
 				propertyKey: el => this.propertyKeyCopyRegion(el as HTMLInputElement),
 				plainTextarea: el => this.propertyKeyCopyRegion(el as HTMLTextAreaElement),
+				plainInput: el => this.propertyKeyCopyRegion(el as HTMLInputElement),
 				editor: editor => { if (this.isComposing(editor)) return; this.copyRegion(editor); },
 			},
 			'kill-line': {
@@ -786,6 +812,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// here deliberately rather than silently redesigned; needs
 				// its own line-aware rewrite if this surfaces as a problem.
 				plainTextarea: el => this.propertyKeyKillLine(el as HTMLTextAreaElement),
+				plainInput: el => this.propertyKeyKillLine(el as HTMLInputElement),
 				editor: editor => { if (this.isComposing(editor)) return; this.killLine(editor); },
 			},
 			'kill-word-left': {
@@ -796,6 +823,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyKey: el => this.propertyKeyKillWord(el as HTMLInputElement, false),
 				propertyMultiPill: el => this.propertyPillKillWord(el, false),
 				plainTextarea: el => this.propertyKeyKillWord(el as HTMLTextAreaElement, false),
+				plainInput: el => this.propertyKeyKillWord(el as HTMLInputElement, false),
 				editor: editor => { if (this.isComposing(editor)) return; this.killWord(editor, false); },
 			},
 			'kill-word-right': {
@@ -806,6 +834,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyKey: el => this.propertyKeyKillWord(el as HTMLInputElement, true),
 				propertyMultiPill: el => this.propertyPillKillWord(el, true),
 				plainTextarea: el => this.propertyKeyKillWord(el as HTMLTextAreaElement, true),
+				plainInput: el => this.propertyKeyKillWord(el as HTMLInputElement, true),
 				editor: editor => { if (this.isComposing(editor)) return; this.killWord(editor, true); },
 			},
 			'uppercase-word': {
@@ -825,6 +854,9 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyKey: el => void this.propertyKeyYank(el as HTMLInputElement),
 				propertyMultiPill: el => void this.propertyPillYank(el),
 				plainTextarea: el => void this.propertyKeyYank(el as HTMLTextAreaElement, false),
+				// Default stripNewlines=true -- a plain <input> is single-line,
+				// same reason propertyKey above doesn't pass false either.
+				plainInput: el => void this.propertyKeyYank(el as HTMLInputElement),
 				editor: editor => { if (this.isComposing(editor)) return; void this.yank(editor); },
 			},
 			// basesTableContainer: false here only stops this plugin from
@@ -890,6 +922,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: el => this.titleSetMark(el),
 				propertyKey: el => this.propertyKeySetMark(el as HTMLInputElement),
 				plainTextarea: el => this.propertyKeySetMark(el as HTMLTextAreaElement),
+				plainInput: el => this.propertyKeySetMark(el as HTMLInputElement),
 				// Bases' cell-selection-mode Ctrl-Space ("select column") is
 				// NOT an Obsidian command at all -- a plain addEventListener
 				// ('keydown', ...) on .bases-table-container, gated on the
@@ -942,6 +975,12 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// propertyHeading/propertyRow/propertyAddButton/
 				// basesTableContainer.
 				plainTextarea: el => { this.propertyKeyKeyboardQuit(el as HTMLTextAreaElement); escapeRedispatch(el); },
+				// Same reasoning as plainTextarea above -- a generic <input>
+				// (e.g. a modal's own search/prompt field) has no row to
+				// refocus into either, and its host's own Escape-close
+				// behavior is typically its own JS listener (e.g. Obsidian's
+				// Modal class), not a browser-native default action.
+				plainInput: el => { this.propertyKeyKeyboardQuit(el as HTMLInputElement); escapeRedispatch(el); },
 				propertyCheckbox: quitRefocus,
 				propertyNumber: quitRefocus,
 				propertyDate: quitRefocus,

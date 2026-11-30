@@ -27,8 +27,16 @@ describe('plainTextarea: Home/End/Ctrl-N/P respect logical (\\n) line boundaries
 	})
 
 	after(async function () {
-		await browser.executeObsidian(() => {
+		await browser.executeObsidian(({ app }) => {
 			document.getElementById('uch-diag-textarea')?.remove()
+			// Test (4) leaves markActive=true (Set-mark armed) with no
+			// real leaf-change/mousedown ever happening afterward on this
+			// bare injected element to clear it -- confirmed live this
+			// leaked into plainInputCommands.e2e.ts (the next spec in the
+			// bundled array) and silently turned its own Ctrl-A/Ctrl-F
+			// into selection-extending moves. Clean up explicitly rather
+			// than relying on whatever runs next to defend itself.
+			;(app as any).plugins.plugins['universal-cursor-hotkeys'].markActive = false
 		})
 	})
 

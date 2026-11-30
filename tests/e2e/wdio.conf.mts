@@ -104,6 +104,7 @@ export const config: WebdriverIO.Config = {
 		'./specs/nativeWidgetShiftArrowAutoArm.e2e.ts',
 		'./specs/pageUpDownTitlePropertyFallthrough.e2e.ts',
 		'./specs/plainTextareaMultilineMovement.e2e.ts',
+		'./specs/plainInputCommands.e2e.ts',
 	]],
 
 	// Serial by default — confirmed live that running multiple Obsidian/

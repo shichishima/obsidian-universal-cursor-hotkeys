@@ -4890,3 +4890,63 @@ confirming it's a noisy-but-usually-harmless WebDriver warning that
 only cascades into real failures when something else (likely real
 concurrent use of the user's own, separate, actually-open Obsidian
 window) aligns with it — not inherently fatal on its own.
+
+## 2026-11-30: plainInput — the generic <textarea> extension's <input> counterpart
+
+Closes the remaining known asymmetry gap flagged when `plainTextarea`
+first shipped: any plain `<input type="text"/"search"/"tel"/"url">`
+now gets the same Emacs commands too (cursor-left/right/home/end,
+word-left/right, delete-char, kill-region/copy-region/kill-line/kill-
+word-left/right, yank, set-mark, keyboard-quit) — Obsidian's own Quick
+Switcher/search box, a third-party plugin's own search/filter input,
+etc., not just Excalidraw's `<textarea>`. cursor-up/down are an
+explicit no-op (`plainInput: true`), same as `propertyKey`/
+`propertyDate` above — a single-line input has no vertical concept.
+Home/End reuse `propertyKeyMoveToLineBoundary` (whole-value jump), not
+the multi-line `plainTextarea` variant. Yank uses the default
+`stripNewlines = true`. Keyboard-quit uses `escapeRedispatch`, same
+reasoning as `plainTextarea`'s own cell.
+
+`password` is deliberately EXCLUDED from the detector entirely — Kill/
+Copy region would otherwise put the field's own plaintext into the
+shared kill-ring and the real OS clipboard, an exposure this plugin
+shouldn't cause.
+
+✅ `plainInputCommands.e2e.ts` (new, same bare-element-injection
+technique as `plainTextareaMultilineMovement.e2e.ts`): (1) Ctrl-B/F/A/
+E/D; (2) Ctrl-K/W/Y round-trip through the shared kill-ring, including
+across two DIFFERENT injected inputs (`text` then `search`), confirming
+the kill-ring is genuinely shared, not per-element state; (3) Set-mark
++ Ctrl-F extends a selection, Ctrl-G clears it; (4) a `password` input
+is completely untouched (confirms the exclusion, not just an unlisted
+type).
+
+**Real cross-spec bug found and fixed while verifying this against the
+full suite, not this feature's own logic:** the first full-suite run
+failed `plainInputCommands.e2e.ts` test (1) deterministically —
+`Ctrl-D` deleted from the caret to the end of the value ("he" instead
+of "helo world"), the exact signature of deleting an EXTENDED
+selection rather than one character. Root cause: `markActive` (Set-
+mark's own armed state) leaking `true` from
+`plainTextareaMultilineMovement.e2e.ts`'s own test (4), which arms it
+and never clears it afterward — a programmatic `.focus()` on a bare
+injected element (neither file uses a real Obsidian view) triggers
+neither a leaf change nor a real `mousedown`, so none of
+`markActive`'s own clearing paths (see the mousedown-fix entry above)
+ever fire for it. With `markActive` leaked `true`, this test's own
+Ctrl-A/Ctrl-F calls silently EXTENDED a selection instead of moving
+the caret, and `delete-char` then deleted that whole extended range.
+Fixed at both ends: `plainTextareaMultilineMovement.e2e.ts`'s own
+`after` hook now resets `markActive = false`, and
+`plainInputCommands.e2e.ts`'s own `injectInput` helper also resets it
+defensively on every call, independent of whatever ran before it. (An
+initial, wrong theory — a leaked hotkey binding on Ctrl-D from some
+earlier spec — was tried first: clearing every one of this plugin's
+own commands' hotkeys in the `before` hook. Kept in as a real, separate
+hygiene improvement, but it did NOT fix this specific failure, which
+confirmed the real cause was `markActive` state, not hotkey bindings.)
+
+Full E2E suite (after both fixes): 310 passing, 6 failing — the usual
+5 pre-existing flaky specs plus `undoInCellVLStale.e2e.ts`, already
+documented multiple times elsewhere in this file as pre-existing
+cross-spec flakiness. No `plainInput`/`plainTextarea` failures.
