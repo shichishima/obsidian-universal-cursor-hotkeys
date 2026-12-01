@@ -4832,3 +4832,44 @@ pre-existing flaky specs plus 9 new-looking failures
 'containerEl')` setup-helper error already seen earlier this session;
 isolated reruns of both affected spec files passed cleanly (6 passing
 each), confirming environmental noise, not a regression.
+
+## Yank-pop (M-y) for an already-committed pill (feat/yank-pop)
+
+Completes Yank-pop's remaining context: a pill in a tags/list/aliases
+multiselect field, the round-trip counterpart to
+`propertyPillKillWordYankRoundtrip.e2e.ts`'s own Yank test.
+
+Structurally different from every other Yank-pop context: a committed
+pill isn't tracked by any undo stack (native OR CM6) at all — it's
+just this plugin's own `propertyPillYank` creating a new DOM element
+via `insertText`+a synthetic Enter on the composing input, so there's
+no `undo` to call. Confirmed live via a throwaway diagnostic (run then
+deleted, not committed) exactly where focus lands right after that
+commit: the composing INPUT, never the new pill itself. Also confirmed
+live which removal technique actually works: dispatching a synthetic
+Backspace ON THE INPUT (an "empty-input-Backspace-deletes-the-last-
+pill" pattern many tag widgets implement) does NOT remove the pill,
+but dispatching it directly ON THE PILL ELEMENT does — even without
+giving that pill real DOM focus first, confirming
+`propertyPillKillWord`'s own existing removal technique generalizes
+here without needing real focus.
+
+`propertyPillYankPop` removes the pill it tracks via that same
+synthetic-Backspace-on-the-pill technique, then commits a fresh pill
+with the next ring entry the same way `propertyPillYank` does.
+`yank-pop`'s own `checkCallback`, when focus is on the composing
+input, now checks whether a pill Yank-pop chain is pending for THAT
+exact input before falling through to the generic title/property-text
+path — since after a pill commit, the active element matches
+`PROPERTY_MULTISELECT_INPUT_SELECTOR`, not a pill, the routing can't
+rely on "is a pill currently focused" the way `propertyPillYank`
+itself does.
+
+✅ `yankPopPill.e2e.ts` (new): (1) M-y replaces the just-yanked pill
+with the next ring entry, and chains through a second M-y; (2) typing
+into the composing input between Yank and M-y breaks the chain.
+
+Full E2E suite: 314 passing, 5 failing — exactly the baseline 5
+pre-existing flaky specs, no regressions. Yank-pop (0.14.0) is now
+feature-complete across every context: body, table-cell, title,
+property-text, property NAME field, and pills.

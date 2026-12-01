@@ -352,6 +352,20 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// 2026-12-01 entry) that a plain execCommand('undo') chains
 	// correctly here too, same as CM6's own undo().
 	private yankPopDomState: { el: HTMLElement; focusNode: Node | null; focusOffset: number; text: string; ringIndex: number } | null = null;
+	// Pill-specific counterpart (list/tags/aliases multiselect fields):
+	// a committed pill isn't tracked by any undo stack at all (native
+	// OR CM6), it's just this plugin's own propertyPillYank creating a
+	// new DOM element via insertText+Enter on the composing input --
+	// so there's no undo() to call. M-y instead removes the pill it
+	// tracks via the same synthetic-Backspace-on-the-pill technique
+	// propertyPillKillWord already uses (confirmed live this works
+	// even without real DOM focus on that pill), then commits a fresh
+	// one with the next ring entry the same way propertyPillYank does.
+	// `input` is where focus actually lands right after a pill commit
+	// (confirmed live, NOT the new pill itself) -- yank-pop's own
+	// checkCallback needs this to route an input-focused M-y press here
+	// instead of the generic title/property-text path.
+	private yankPopPillState: { input: HTMLElement; pill: HTMLElement; ringIndex: number } | null = null;
 	private _recenterStep = 0; // 0=center, 1=top, 2=bottom
 
 	// Emacs-style Set-mark: session-only, not persisted to settings (real
@@ -1254,14 +1268,18 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
 					if (!checking) {
 						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyYankPop(el as HTMLInputElement);
+						// A pill-yank's own commit always leaves focus on the
+						// composing input, never the new pill itself
+						// (confirmed live) -- route there instead of the
+						// generic titleYankPop whenever THIS input is the
+						// one a pill Yank-pop chain is still pending for.
+						else if (this.yankPopPillState?.input === el) this.propertyPillYankPop(el);
 						else this.titleYankPop(el);
 					}
 					return true;
 				}
-				// Pill Yank-pop not yet supported -- propertyPillYank's own
-				// mechanism (whole-pill replace via a different API shape)
-				// hasn't been analyzed for this yet, unlike title/property-
-				// text/property-key above. See project_upcoming_tasks memory.
+				// A pill ITSELF is never the active element right after a
+				// pill-yank (see above) -- nothing to continue here.
 				if (el?.matches?.(PROPERTY_MULTISELECT_PILL_SELECTOR)) return false;
 				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
 					return true; // no meaning here; claim the key and do nothing
@@ -2640,6 +2658,47 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		input.focus();
 		execCommandCompat(input.ownerDocument, 'insertText', text);
 		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+		this.yankPopPillState = this.capturePillYankPopState(row!, input, 0);
+	}
+
+	// Shared by propertyPillYank/propertyPillYankPop -- the newly-
+	// committed pill is always the LAST .multi-select-pill in the row
+	// right after the Enter dispatch above (propertyPillYank's own
+	// comment: "always appends a new pill at the list's own end").
+	private capturePillYankPopState(row: HTMLElement, input: HTMLElement, ringIndex: number): { input: HTMLElement; pill: HTMLElement; ringIndex: number } | null {
+		const pills = row.querySelectorAll<HTMLElement>(PROPERTY_MULTISELECT_PILL_SELECTOR);
+		const pill = pills[pills.length - 1];
+		return pill ? { input, pill, ringIndex } : null;
+	}
+
+	// M-y for an already-committed pill, reached via the composing
+	// INPUT (confirmed live that's where focus actually lands right
+	// after propertyPillYank's own commit, not the new pill itself).
+	// No undo() to call -- a committed pill isn't tracked by any undo
+	// stack -- so this removes the tracked pill via the same
+	// synthetic-Backspace-on-the-pill technique propertyPillKillWord
+	// already uses (confirmed live this works without real DOM focus
+	// on that pill), then commits a fresh one with the next ring entry
+	// the same way propertyPillYank does.
+	private propertyPillYankPop(input: HTMLElement) {
+		const row = input.closest<HTMLElement>(PROPERTY_ROW_SELECTOR);
+		if (!row) return;
+		const state = this.yankPopPillState;
+		if (!state || state.input !== input || !state.pill.isConnected) return;
+		const pills = row.querySelectorAll<HTMLElement>(PROPERTY_MULTISELECT_PILL_SELECTOR);
+		if (pills[pills.length - 1] !== state.pill) return; // something else changed the pill list since
+		if ((input.textContent ?? '') !== '') return; // something typed into the input since, chain broken
+		if (this.killRing.length === 0) return;
+
+		state.pill.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+
+		const ringIndex = (state.ringIndex + 1) % this.killRing.length;
+		const text = this.killRing[ringIndex].replace(/\n/g, '');
+		if (!text) { this.yankPopPillState = null; return; }
+		input.focus();
+		execCommandCompat(input.ownerDocument, 'insertText', text);
+		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+		this.yankPopPillState = this.capturePillYankPopState(row, input, ringIndex);
 	}
 
 	// Dispatches to whichever of Add-button/heading/title is actually
