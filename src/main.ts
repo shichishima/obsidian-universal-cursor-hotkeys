@@ -338,6 +338,20 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// other command in this file. ringIndex is which killRing entry is
 	// currently showing; the next M-y press cycles to ringIndex+1.
 	private yankPopState: { cm: EditorView; state: EditorState; ringIndex: number } | null = null;
+	// DOM (contenteditable title/property-text, and plain property-key
+	// <input>) counterpart of yankPopState above -- there's no immutable
+	// state object to compare by identity here, so this snapshots the
+	// focus position (Selection API node+offset for contenteditable,
+	// selectionStart for the plain <input>) and the element's own
+	// current text, right after the last yank/yank-pop dispatch. "M-y
+	// still valid" means BOTH match the live DOM exactly: any edit
+	// changes the text, any cursor move changes the offset, so either
+	// kind of intervening action invalidates this the same
+	// self-checking way yankPopState's state-identity check does for
+	// CM6, confirmed live (see project_upcoming_tasks memory's
+	// 2026-12-01 entry) that a plain execCommand('undo') chains
+	// correctly here too, same as CM6's own undo().
+	private yankPopDomState: { el: HTMLElement; focusNode: Node | null; focusOffset: number; text: string; ringIndex: number } | null = null;
 	private _recenterStep = 0; // 0=center, 1=top, 2=bottom
 
 	// Emacs-style Set-mark: session-only, not persisted to settings (real
@@ -1232,8 +1246,22 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			repeatable: true,
 			checkCallback: (checking: boolean) => {
 				const el = activeDocument.activeElement as HTMLElement | null;
-				if (el?.closest?.(TITLE_SELECTOR)) return false;
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) return false;
+				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
+				if (titleEl) {
+					if (!checking) this.titleYankPop(titleEl);
+					return true;
+				}
+				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
+					if (!checking) {
+						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyYankPop(el as HTMLInputElement);
+						else this.titleYankPop(el);
+					}
+					return true;
+				}
+				// Pill Yank-pop not yet supported -- propertyPillYank's own
+				// mechanism (whole-pill replace via a different API shape)
+				// hasn't been analyzed for this yet, unlike title/property-
+				// text/property-key above. See project_upcoming_tasks memory.
 				if (el?.matches?.(PROPERTY_MULTISELECT_PILL_SELECTOR)) return false;
 				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
 					return true; // no meaning here; claim the key and do nothing
@@ -2509,6 +2537,45 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 
 		this.titleGoalX = null;
 		execCommandCompat(titleEl.ownerDocument, 'insertText', text);
+		this.yankPopDomState = this.captureYankPopDomState(titleEl, 0);
+	}
+
+	// Shared by titleYank/titleYankPop/propertyKeyYank/propertyKeyYankPop
+	// -- captures the snapshot yankPopDomState's own field comment
+	// describes, right after a dispatch, for the NEXT M-y press to
+	// compare against.
+	private captureYankPopDomState(el: HTMLElement, ringIndex: number): { el: HTMLElement; focusNode: Node | null; focusOffset: number; text: string; ringIndex: number } {
+		if (el.instanceOf(HTMLInputElement)) {
+			return { el, focusNode: null, focusOffset: el.selectionStart ?? 0, text: el.value, ringIndex };
+		}
+		const sel = el.ownerDocument.getSelection();
+		return { el, focusNode: sel?.focusNode ?? null, focusOffset: sel?.focusOffset ?? 0, text: el.textContent ?? '', ringIndex };
+	}
+
+	// M-y for title/property-text/property-multi-input -- all three
+	// share titleYank's own Selection-API mechanism already, so this
+	// covers all of them too. Mirrors yankPop's CM6 design exactly,
+	// just using execCommandCompat(doc, 'undo') in place of CM6's
+	// `undo` command -- confirmed live this chains correctly here too
+	// (project_upcoming_tasks memory's 2026-12-01 entry): one real
+	// Ctrl-Z after an arbitrarily long M-y chain reverts it in a single
+	// step via the widget's own native undo stack, no custom merge
+	// logic needed.
+	private titleYankPop(titleEl: HTMLElement) {
+		const current = this.captureYankPopDomState(titleEl, -1); // ringIndex unused for the comparison itself
+		if (!this.yankPopDomState || this.yankPopDomState.el !== current.el ||
+			this.yankPopDomState.focusNode !== current.focusNode ||
+			this.yankPopDomState.focusOffset !== current.focusOffset ||
+			this.yankPopDomState.text !== current.text) return;
+		if (this.killRing.length === 0) return;
+		const doc = titleEl.ownerDocument;
+		if (!execCommandCompat(doc, 'undo')) return;
+
+		const ringIndex = (this.yankPopDomState.ringIndex + 1) % this.killRing.length;
+		const text = this.killRing[ringIndex].replace(/\n/g, '');
+		this.titleGoalX = null;
+		if (text) execCommandCompat(doc, 'insertText', text);
+		this.yankPopDomState = this.captureYankPopDomState(titleEl, ringIndex);
 	}
 
 	// feat/pill-kill-word-yank-roundtrip: Kill word left/right on an
@@ -2906,6 +2973,24 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const text = raw.replace(/\n/g, '');
 		if (!text) return;
 		execCommandCompat(el.ownerDocument, 'insertText', text);
+		this.yankPopDomState = this.captureYankPopDomState(el, 0);
+	}
+
+	// M-y for the property NAME field (plain <input>) -- see
+	// titleYankPop's own comment for the shared design.
+	private propertyKeyYankPop(el: HTMLInputElement) {
+		const current = this.captureYankPopDomState(el, -1);
+		if (!this.yankPopDomState || this.yankPopDomState.el !== current.el ||
+			this.yankPopDomState.focusOffset !== current.focusOffset ||
+			this.yankPopDomState.text !== current.text) return;
+		if (this.killRing.length === 0) return;
+		const doc = el.ownerDocument;
+		if (!execCommandCompat(doc, 'undo')) return;
+
+		const ringIndex = (this.yankPopDomState.ringIndex + 1) % this.killRing.length;
+		const text = this.killRing[ringIndex].replace(/\n/g, '');
+		if (text) execCommandCompat(doc, 'insertText', text);
+		this.yankPopDomState = this.captureYankPopDomState(el, ringIndex);
 	}
 
 	// Item-selection mode's own row/heading/Add-button targets only ever

@@ -4710,9 +4710,9 @@ false starts, fully written up in the `project_upcoming_tasks` memory
 addToHistory.of(false)`-based undo-merging design was proposed, then
 confirmed live to be flat-out WRONG (it clears `undoDepth` to 0
 instead of merging into the existing entry, making the whole chain
-including the original yank un-undoable). Replaced with a design
-proposed live by the user and confirmed working: each M-y press calls
-the plain `undo` command (`@codemirror/commands`) to remove the
+including the original yank un-undoable). Replaced with an
+undo-then-reinsert design, confirmed working live: each M-y press
+calls the plain `undo` command (`@codemirror/commands`) to remove the
 PREVIOUS yank/yank-pop's own transaction entirely, then dispatches a
 completely ordinary fresh insert of the next kill-ring entry.
 `undoDepth` stays at exactly 1 throughout an arbitrarily long chain,
@@ -4770,3 +4770,65 @@ of all 3 affected spec files (`titleKillLine.e2e.ts`/
 confirming environmental noise (same category as this session's
 earlier "No tab group found" clusters), not a regression from
 `updateKillCache`'s own change.
+
+## Yank-pop (M-y) for title/property-text/property-key (feat/yank-pop)
+
+Extends the CM6-only Yank-pop above to the title field, a property's
+own contenteditable value widget (`propertyText`/`propertyMultiInput`,
+both already reusing `titleYank`'s own mechanism, so this covers all
+of them at once), and the property NAME field (plain `<input>`).
+
+Revokes the "accept 1 Ctrl-Z per M-y press" asymmetry this project had
+accepted back on 2026-11-06: prompted by the same question the CM6 fix
+above raised — does the same undo-then-reinsert trick also work for a
+contenteditable's NATIVE undo stack? — tested live via a throwaway
+diagnostic (run then deleted, not committed) using
+`document.execCommand('undo')` called PROGRAMMATICALLY (not a real
+keypress): chaining insert→undo→insert→undo→insert, then ONE final
+`execCommand('undo')`, correctly reverts ALL THE WAY back to the
+pre-first-insert text (not just the last step), and
+`execCommand('redo')` correctly lands on the final step — exactly
+mirroring CM6's own `undoDepth`-stays-at-1 behavior.
+`titleKillLine.e2e.ts` test (2) had already established that a
+SINGLE programmatic `execCommand('undo')` works; this confirms
+CHAINING multiple such calls also works, which had never been tested.
+
+Since contenteditable/plain-`<input>` has no immutable state object to
+compare by identity the way CM6's `EditorState` does, "M-y only valid
+right after a yank/M-y" is instead enforced by snapshotting the focus
+position (Selection API node+offset, or `selectionStart` for the plain
+`<input>`) and the widget's own current text right after each
+dispatch, then requiring an EXACT match on the next M-y press — any
+edit changes the text, any cursor move changes the offset, so either
+kind of intervening action invalidates it the same self-checking way
+`yankPopState`'s state-identity check does for CM6.
+
+Property pill Yank-pop (list/tags/aliases) is explicitly NOT yet
+supported (`yank-pop`'s own `checkCallback` returns `false` for
+`PROPERTY_MULTISELECT_PILL_SELECTOR`) — `propertyPillYank`'s own
+mechanism hasn't been analyzed for this yet.
+
+✅ `yankPopTitleProperty.e2e.ts` (new): (1) title, a seeded 3-entry
+ring cycled through M-y, one real Undo reverts the whole chain, Redo
+restores the final step; (2) property-text (contenteditable value
+widget), same chain + Undo; (3) property NAME field (plain `<input>`),
+same chain + Undo; (4) M-y with no preceding yank is a no-op.
+`killRing` is seeded directly on the plugin instance rather than via
+real Kill-line presses (already covered end-to-end by `yankPop.e2e.ts`
+for CM6) — this file's own focus is the yank-pop mechanism itself
+across these 3 widgets. Caught one real test-setup bug while writing
+this: `titleYank`/`propertyKeyYank` both prefer the real OS clipboard
+over `killCache` (see their own comments) — seeding only the plugin's
+internal fields without also calling `navigator.clipboard.writeText`
+left stale clipboard content (left over from the real system clipboard
+outside the test) getting yanked instead of the seeded ring, exactly
+matching the precedent already set by `titleYank.e2e.ts`'s own
+`openNote` helper, which this one had initially missed.
+
+Full E2E suite: 303 passing, 14 failing on the first run — the usual 5
+pre-existing flaky specs plus 9 new-looking failures
+(`propertyItemSelection.e2e.ts`/`propertyCtrlBf.e2e.ts`), all the same
+`WebDriverError: Cannot read properties of null (reading
+'containerEl')` setup-helper error already seen earlier this session;
+isolated reruns of both affected spec files passed cleanly (6 passing
+each), confirming environmental noise, not a regression.
