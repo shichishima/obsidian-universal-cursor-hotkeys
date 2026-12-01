@@ -103,6 +103,7 @@ export const config: WebdriverIO.Config = {
 		'./specs/propertySimpleTypeCommandFallthrough.e2e.ts',
 		'./specs/nativeWidgetShiftArrowAutoArm.e2e.ts',
 		'./specs/pageUpDownTitlePropertyFallthrough.e2e.ts',
+		'./specs/yankPop.e2e.ts',
 	]],
 
 	// Serial by default — confirmed live that running multiple Obsidian/

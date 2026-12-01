@@ -8,8 +8,8 @@ import { setTimeoutOnActiveWindow, requestAnimationFrameOnActiveWindow } from '.
 import { execCommandCompat } from './dom-exec-command';
 import { syntaxTree } from '@codemirror/language';
 import { EditorView } from "@codemirror/view";
-import { EditorSelection, SelectionRange, Transaction, findClusterBreak } from '@codemirror/state';
-import { deleteCharForward, cursorPageDown, cursorPageUp } from '@codemirror/commands';
+import { EditorSelection, EditorState, SelectionRange, Transaction, findClusterBreak } from '@codemirror/state';
+import { deleteCharForward, cursorPageDown, cursorPageUp, undo } from '@codemirror/commands';
 import { getWordSpans, getBigWordSpans, findWordSpanOnLine } from './word-segmentation';
 import { exitTable, jumpAdjacentCell } from './table-navigation';
 import { cjkWordSelectionStyle } from './cjk-word-select';
@@ -320,6 +320,24 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// space until actually converted at the point of crossing.
 	private propertyGoalX: number | null = null;
 	private killCache: string = '';
+	// Yank-pop (M-y, CM6 only for now -- title/property not yet
+	// supported, see project_upcoming_tasks memory). killCache above
+	// always mirrors killRing[0] (the most recent kill) and keeps every
+	// existing kill call site untouched; killRing adds the OLDER
+	// entries a yank-pop cycle can reach. Max length matches real
+	// Emacs's own kill-ring-max default.
+	private killRing: string[] = [];
+	private static readonly KILL_RING_MAX = 120;
+	// "M-y is only valid immediately after a yank or another M-y."
+	// Tracked via CM6 state-OBJECT identity rather than a manually-
+	// reset boolean flag (the isKillChaining/plainTextareaGoalColumn
+	// pattern used elsewhere): CM6's EditorState is immutable, so ANY
+	// intervening dispatch (edit, cursor move, anything at all)
+	// produces a genuinely new state object, making this check
+	// self-invalidating with no need to thread a reset through every
+	// other command in this file. ringIndex is which killRing entry is
+	// currently showing; the next M-y press cycles to ringIndex+1.
+	private yankPopState: { cm: EditorView; state: EditorState; ringIndex: number } | null = null;
 	private _recenterStep = 0; // 0=center, 1=top, 2=bottom
 
 	// Emacs-style Set-mark: session-only, not persisted to settings (real
@@ -1200,6 +1218,31 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				if (checking) return true;
 				if (this.isComposing(editor)) return;
 				void this.yank(editor);
+			}
+		});
+
+		// M-y: CM6 (body/table-cell) only for now. Title/property return
+		// false (genuinely not yet supported) rather than true, unlike
+		// PROPERTY_ANY_ITEM_SELECTION_SELECTOR below (checkbox/date/etc,
+		// where Yank-pop has no meaning even once every surface is
+		// eventually covered) -- see project_upcoming_tasks memory.
+		this.addCommand({
+			id: 'yank-pop',
+			name: 'Yank-pop',
+			repeatable: true,
+			checkCallback: (checking: boolean) => {
+				const el = activeDocument.activeElement as HTMLElement | null;
+				if (el?.closest?.(TITLE_SELECTOR)) return false;
+				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) return false;
+				if (el?.matches?.(PROPERTY_MULTISELECT_PILL_SELECTOR)) return false;
+				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
+					return true; // no meaning here; claim the key and do nothing
+				}
+				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
+				if (!editor) return false;
+				if (checking) return true;
+				if (this.isComposing(editor)) return;
+				this.yankPop(editor);
 			}
 		});
 
@@ -7373,8 +7416,17 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// buffer, so newly killed text goes in front of what's already cached,
 	// not after it — the reverse of every other (forward) kill in this file.
 	private updateKillCache(text: string, prepend = false): void {
-		if (!this.isKillChaining) { this.killCache = text; return; }
+		if (!this.isKillChaining) {
+			this.killCache = text;
+			// A genuinely new kill (not chaining an existing one) pushes a
+			// fresh ring entry -- chaining below updates THIS SAME entry
+			// in place instead, matching killCache's own chaining shape.
+			this.killRing.unshift(text);
+			if (this.killRing.length > universalCursorHotkeysPlugin.KILL_RING_MAX) this.killRing.length = universalCursorHotkeysPlugin.KILL_RING_MAX;
+			return;
+		}
 		this.killCache = prepend ? text + this.killCache : this.killCache + text;
+		this.killRing[0] = this.killCache;
 	}
 
 
@@ -7700,6 +7752,14 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 
 		const selection = EditorSelection.create(this.mapSelectionAfterChanges(cm, changes, entries), newMainIndex);
 		cm.dispatch({ changes, selection, userEvent: 'input' });
+		// Arms Yank-pop (M-y): ringIndex 0 regardless of whether `raw`
+		// actually came from killRing[0] or the OS clipboard diverging
+		// from it (see yank's own clipboard-first fallback) -- the first
+		// M-y press after this always cycles to killRing[1], treating
+		// whatever was just inserted as the conceptual "front" of the
+		// ring. See yankPopState's own field comment for why this needs
+		// no manual invalidation elsewhere.
+		this.yankPopState = { cm, state: cm.state, ringIndex: 0 };
 	}
 
 	// Multi-cursor-safe LP-cell counterpart. The inner view uses real '\n'
@@ -7734,6 +7794,105 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const savedScroll = scrollEl?.scrollTop;
 		inner.dispatch({ changes, selection, userEvent: 'input' });
 		if (scrollEl && savedScroll !== undefined) scrollEl.scrollTop = savedScroll;
+		// See yankOuter's own identical comment above.
+		this.yankPopState = { cm: inner, state: inner.state, ringIndex: 0 };
+	}
+
+	// M-y (Yank-pop): cycles the just-yanked text backward through the
+	// shared kill-ring, CM6 (body/table-cell) only for now -- title/
+	// property not yet supported, see project_upcoming_tasks memory's
+	// 2026-12-01 entries for the full design history (an earlier
+	// Transaction.addToHistory.of(false)-based design was tried and
+	// confirmed BROKEN live: it clears undoDepth to 0 instead of
+	// merging into the existing entry). This instead calls the plain
+	// `undo` command to remove the PREVIOUS yank/yank-pop's own
+	// transaction entirely (document AND history), then dispatches a
+	// completely ordinary fresh insert of the next ring entry --
+	// undoDepth stays at exactly 1 throughout an arbitrarily long
+	// chain, confirmed live, so one real Ctrl-Z after the whole chain
+	// reverts it in a single step with the pre-yank selection restored
+	// correctly, using CM6's own already-trusted undo machinery with no
+	// custom merge logic of this plugin's own.
+	private yankPop(editor: Editor) {
+		if (editor.inTableCell) {
+			this.yankPopInTableLP(editor);
+			return;
+		}
+		this.yankPopOuter(editor);
+	}
+
+	// Mirrors yankOuter's own per-range logic exactly (table-escape
+	// included) -- duplicated rather than shared, same precedent as
+	// every other outer/inner pair in this file (e.g. copyRegion/
+	// copyRegionInTableLP), to avoid touching yankOuter's own already-
+	// proven code just to extract a shared helper.
+	private yankPopOuter(editor: Editor) {
+		const cm = editor.cm;
+		if (!this.yankPopState || this.yankPopState.cm !== cm || this.yankPopState.state !== cm.state) return;
+		if (this.killRing.length === 0) return;
+		if (!undo(cm)) return;
+
+		const ringIndex = (this.yankPopState.ringIndex + 1) % this.killRing.length;
+		const raw = this.killRing[ringIndex];
+		const sel = cm.state.selection;
+		const main = sel.main;
+		const pieces = this.splitYankTextForCursors(raw, sel.ranges.length);
+
+		const changes: { from: number; to: number; insert: string }[] = [];
+		const entries: { kind: 'cursor'; pos: number }[] = [];
+		let newMainIndex = -1;
+
+		sel.ranges.forEach((range, i) => {
+			const isMain = range === main;
+			const from = editor.offsetToPos(range.from);
+			const lineText = editor.getLine(from.line);
+			const inTable = this.isTableLineSourceMode(lineText);
+			const piece = this.dedupListMarkerOnPaste(lineText.slice(0, from.ch), pieces[i]);
+			const text = inTable ? piece.replace(/\|/g, '\\|').replace(/\n/g, '<br>') : piece;
+			changes.push({ from: range.from, to: range.to, insert: text });
+			if (isMain) newMainIndex = entries.length;
+			entries.push({ kind: 'cursor', pos: range.to });
+		});
+
+		const selection = EditorSelection.create(this.mapSelectionAfterChanges(cm, changes, entries), newMainIndex);
+		cm.dispatch({ changes, selection, userEvent: 'input' });
+		this.yankPopState = { cm, state: cm.state, ringIndex };
+	}
+
+	// Mirrors yankInTableLP's own per-range logic exactly.
+	private yankPopInTableLP(editor: Editor) {
+		const inner = editor.activeCM;
+		if (!inner || inner === editor.cm) return;
+		if (!this.yankPopState || this.yankPopState.cm !== inner || this.yankPopState.state !== inner.state) return;
+		if (this.killRing.length === 0) return;
+		if (!undo(inner)) return;
+
+		const ringIndex = (this.yankPopState.ringIndex + 1) % this.killRing.length;
+		const raw = this.killRing[ringIndex];
+		const sel = inner.state.selection;
+		const main = sel.main;
+		const pieces = this.splitYankTextForCursors(raw, sel.ranges.length);
+
+		const changes: { from: number; to: number; insert: string }[] = [];
+		const entries: { kind: 'cursor'; pos: number }[] = [];
+		let newMainIndex = -1;
+
+		sel.ranges.forEach((range, i) => {
+			const isMain = range === main;
+			const subLine = inner.state.doc.lineAt(range.from);
+			const beforeCursor = subLine.text.slice(0, range.from - subLine.from);
+			const piece = this.dedupListMarkerOnPaste(beforeCursor, pieces[i]);
+			changes.push({ from: range.from, to: range.to, insert: piece });
+			if (isMain) newMainIndex = entries.length;
+			entries.push({ kind: 'cursor', pos: range.to });
+		});
+
+		const selection = EditorSelection.create(this.mapSelectionAfterChanges(inner, changes, entries), newMainIndex);
+		const scrollEl    = editor.cm?.scrollDOM;
+		const savedScroll = scrollEl?.scrollTop;
+		inner.dispatch({ changes, selection, userEvent: 'input' });
+		if (scrollEl && savedScroll !== undefined) scrollEl.scrollTop = savedScroll;
+		this.yankPopState = { cm: inner, state: inner.state, ringIndex };
 	}
 
 

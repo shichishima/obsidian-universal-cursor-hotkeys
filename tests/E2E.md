@@ -4701,3 +4701,72 @@ range's head, not the pre-kill selection. The existing 6 tests above
 all still pass unaffected (none of their post-undo states had an
 active selection to begin with, so the added collapse call is a no-op
 for them).
+
+## Yank-pop (M-y) -- CM6 (body/table-cell) only (feat/yank-pop)
+
+0.14.0's own feature. Design history (two prior sessions' worth of
+false starts, fully written up in the `project_upcoming_tasks` memory
+— read that before touching this code again): a `Transaction.
+addToHistory.of(false)`-based undo-merging design was proposed, then
+confirmed live to be flat-out WRONG (it clears `undoDepth` to 0
+instead of merging into the existing entry, making the whole chain
+including the original yank un-undoable). Replaced with a design
+proposed live by the user and confirmed working: each M-y press calls
+the plain `undo` command (`@codemirror/commands`) to remove the
+PREVIOUS yank/yank-pop's own transaction entirely, then dispatches a
+completely ordinary fresh insert of the next kill-ring entry.
+`undoDepth` stays at exactly 1 throughout an arbitrarily long chain,
+so one real Ctrl-Z after the whole thing reverts it in a single step
+with the pre-yank selection restored correctly (CM6's own standard
+undo/selection-restore machinery handles it, no custom merge logic of
+this plugin's own) — and Redo lands on the final M-y step, not an
+intermediate one.
+
+Data structure: `killCache` (string) is untouched and still mirrors
+`killRing[0]` (the most recent kill) — every existing kill call site
+across all 4 contexts stays exactly as-is. `killRing: string[]` (max
+120 entries, matching real Emacs's own `kill-ring-max` default) is
+maintained entirely inside the single shared `updateKillCache`
+chokepoint already used by every kill command in this file: a
+genuinely new kill unshifts a fresh entry, a chaining kill updates the
+existing front entry in place — zero changes needed to any of the
+~15 individual kill-command implementations.
+
+"M-y is only valid immediately after a yank or another M-y" is
+enforced via CM6 `EditorState` object-IDENTITY comparison
+(`yankPopState.state === cm.state`) rather than a manually-reset
+boolean flag like `isKillChaining` — CM6's state is immutable, so ANY
+intervening dispatch (edit, cursor move, anything) produces a new
+state object and the check fails naturally, with no need to thread a
+reset through every other command the way `isKillChaining` needs.
+
+Scope: CM6 (body + table-cell) only. Title/property deliberately
+return `false` (not yet supported) from `yank-pop`'s own
+`checkCallback`, distinct from `PROPERTY_ANY_ITEM_SELECTION_SELECTOR`
+(checkbox/date/etc.), which returns `true` (claim-and-no-op, same as
+`yank` itself treats it — permanently meaningless there, not just
+not-yet-implemented).
+
+✅ `yankPop.e2e.ts` (new): (1) single cursor, 3 separately-killed
+lines cycled through, one real Undo reverts the whole 3-step chain,
+Redo restores the final step; (2) M-y with no preceding yank is a
+no-op; (3) an intervening cursor move between Yank and M-y breaks the
+chain; (4) multi-cursor (2 cursors) cycle independently, one Undo
+reverts both; (5) table cell, cycling inside the inner view, one Undo
+reverts the whole chain. Each test creates its own fresh note — an
+early version of this file reused one static fixture across all 5
+`it` blocks and leaked mutated state between them (confirmed live:
+test (2) saw test (1)'s own leftover "target: alpha" instead of a
+fresh "target: "), since every one of these tests destructively edits
+its own content.
+
+Full E2E suite: 299 passing, 14 failing on first run — the usual 5
+pre-existing flaky specs plus 9 new-looking failures, all
+`WebDriverError: Cannot read properties of null (reading
+'containerEl')` inside each spec's own `openNote`/setup helper (a
+WebDriver/window-state error, not a test assertion) — isolated reruns
+of all 3 affected spec files (`titleKillLine.e2e.ts`/
+`titleKillWord.e2e.ts`/`titleDeleteChar.e2e.ts`) passed cleanly,
+confirming environmental noise (same category as this session's
+earlier "No tab group found" clusters), not a regression from
+`updateKillCache`'s own change.
