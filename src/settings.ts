@@ -451,6 +451,7 @@ const COMMAND_DEFS: readonly CommandDef[] = [
 	{ block: 'editing', id: 'kill-region',          name: 'Kill region',         recommended: ctrl('W') },
 	{ block: 'editing', id: 'copy-region',          name: 'Copy region',         recommended: null },
 	{ block: 'editing', id: 'yank',                 name: 'Yank',                recommended: ctrl('Y') },
+	{ block: 'editing', id: 'yank-pop',             name: 'Yank-pop',            recommended: null },
 	{ block: 'editing', id: 'delete-char',          name: 'Delete char',         recommended: ctrl('D') },
 	{ block: 'editing', id: 'undo',                 name: 'Undo',                recommended: ctrl('/') },
 	{ block: 'editing', id: 'redo',                 name: 'Redo',                recommended: null },
