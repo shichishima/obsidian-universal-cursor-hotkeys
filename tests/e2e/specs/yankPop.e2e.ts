@@ -112,14 +112,48 @@ describe('Yank-pop (M-y)', function () {
 			app.workspace.getActiveViewOfType(obsidian.MarkdownView)!.editor.setCursor({ line: 2, ch: 'target: '.length })
 		})
 		await browser.executeObsidianCommand('universal-cursor-hotkeys:yank')
-		// Intervening move: CM6's state object changes identity, so M-y
-		// below must see its own state-match guard fail and no-op.
+		// Intervening move: yankPopState tracks actual document content
+		// and selection (not raw CM6 state-object identity -- confirmed
+		// live that identity alone false-invalidates on ANY unrelated
+		// transaction a reactive third-party plugin might dispatch after
+		// an edit, see this field's own comment), so this needs a move
+		// that actually leaves the selection somewhere ELSE -- a round
+		// trip back to the exact same position wouldn't invalidate it.
 		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-left')
-		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-right')
 
 		const before = await getLine(2)
 		await browser.executeObsidianCommand('universal-cursor-hotkeys:yank-pop')
 		await expect(await getLine(2)).toBe(before)
+	})
+
+	it('(3b) an unrelated no-op transaction from another plugin does NOT break the chain', async function () {
+		// Regression test for a real-world report: yankPopState originally
+		// compared CM6 state-OBJECT identity, which another installed
+		// plugin's own decoration/effect-only transaction (dispatched
+		// right after any edit, changing neither document text nor
+		// selection) still invalidated, breaking M-y on the very first
+		// press every time. Simulates exactly that here with a dispatch
+		// carrying no changes and no selection change at all.
+		await openNote('YankPop3b.md', 'alpha\nbeta\ntarget: \n')
+		await browser.executeObsidian(({ app, obsidian }) => {
+			app.workspace.getActiveViewOfType(obsidian.MarkdownView)!.editor.setCursor({ line: 0, ch: 0 })
+		})
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:kill-line')
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-down')
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:kill-line')
+
+		await browser.executeObsidian(({ app, obsidian }) => {
+			app.workspace.getActiveViewOfType(obsidian.MarkdownView)!.editor.setCursor({ line: 2, ch: 'target: '.length })
+		})
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:yank')
+		await expect(await getLine(2)).toBe('target: beta') // ring[0], most recently killed
+		await browser.executeObsidian(({ app, obsidian }) => {
+			const { Transaction } = require('@codemirror/state')
+			const editor = app.workspace.getActiveViewOfType(obsidian.MarkdownView)!.editor as any
+			editor.cm.dispatch({ annotations: Transaction.userEvent.of('other-plugin.decoration') })
+		})
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:yank-pop')
+		await expect(await getLine(2)).toBe('target: alpha') // ring[1] -- the chain was NOT broken
 	})
 
 	it('(4) multi-cursor: 2 cursors cycle independently, one Undo reverts both in one step', async function () {

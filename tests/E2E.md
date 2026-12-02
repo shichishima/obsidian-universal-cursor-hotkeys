@@ -4733,12 +4733,14 @@ existing front entry in place — zero changes needed to any of the
 ~15 individual kill-command implementations.
 
 "M-y is only valid immediately after a yank or another M-y" is
-enforced via CM6 `EditorState` object-IDENTITY comparison
-(`yankPopState.state === cm.state`) rather than a manually-reset
-boolean flag like `isKillChaining` — CM6's state is immutable, so ANY
-intervening dispatch (edit, cursor move, anything) produces a new
-state object and the check fails naturally, with no need to thread a
-reset through every other command the way `isKillChaining` needs.
+enforced by comparing the document's actual content and selection
+against a snapshot taken right after the last yank/M-y — not a
+manually-reset boolean flag like `isKillChaining`. (An earlier design
+compared CM6 `EditorState` object-IDENTITY instead, on the reasoning
+that CM6's state is immutable so ANY intervening dispatch produces a
+new object; this was later found broken in real-world use — see the
+dedicated section below — and replaced with the content/selection
+comparison described here.)
 
 Scope: CM6 (body + table-cell) only. Title/property deliberately
 return `false` (not yet supported) from `yank-pop`'s own
@@ -4884,3 +4886,50 @@ gets Yank-pop too, with no code changes needed.
 
 ✅ `yankPopBases.e2e.ts` (new): M-y cycles through a seeded ring on a
 Bases cell, one Undo reverts the whole chain.
+
+## Yank-pop (M-y): fixed a real-vault "stops working" regression (feat/yank-pop)
+
+A real-world report after the above shipped: M-y stopped working
+during actual use, and stayed broken even after restarting Obsidian.
+Not reproduced in this project's own E2E vault. Console logging added
+temporarily to every Yank/Yank-pop function (not committed as-is,
+removed once the cause was found) captured the actual failure in a
+real vault: `yankPopOuter`'s own state-match guard failed on the very
+first M-y press, every single time, right after a successful arm.
+
+Root cause: CM6 (body/table-cell) Yank-pop originally tracked "M-y is
+still valid" via `EditorState` object-IDENTITY (`yankPopState.state
+=== cm.state`, see the section above). This breaks the moment another
+installed community plugin reacts to an edit by dispatching its OWN
+transaction right after it — a decoration/effects-only one that
+changes neither the document's text nor the selection — since CM6's
+state is immutable and any dispatch at all produces a new object
+reference regardless of what it actually changed. Identity alone
+false-invalidated on literally the first M-y press whenever such a
+plugin is installed, which this project's own clean E2E vault (no
+such plugin) never exercises — explaining why the test suite never
+caught it.
+
+Fix: replaced the `state: EditorState` field with `docText: string`
+(`cm.state.doc.toString()`) and `selection: EditorSelection` (compared
+via `.eq()`), mirroring exactly the content/selection-snapshot
+approach `yankPopDomState` already used for the title/property DOM
+case. A reactive plugin's effects-only transaction changes neither, so
+it no longer trips this guard; a real edit or cursor move still does,
+same as before.
+
+✅ `yankPop.e2e.ts`: added test (3b), simulating exactly this —
+dispatches a transaction carrying no changes and no selection change
+(annotated `Transaction.userEvent.of('other-plugin.decoration')`,
+standing in for the reactive plugin) between Yank and M-y, and
+confirms M-y still cycles to the next ring entry instead of becoming a
+no-op. Test (3)'s own "intervening cursor move breaks the chain" case
+was adjusted from a round-trip (cursor-left then cursor-right, which
+lands back on the exact same selection and no longer counts as
+"something happened" under the new content/selection check) to a
+single cursor-left that actually leaves the selection elsewhere.
+
+Full E2E suite: not yet re-run after this fix (command/property/pill
+contexts use `yankPopDomState`, already content/selection-based and
+unaffected). CM6-only spec (`yankPop.e2e.ts`) reran clean:
+6 passing, 0 failing.

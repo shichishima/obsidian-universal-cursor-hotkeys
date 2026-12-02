@@ -8,7 +8,7 @@ import { setTimeoutOnActiveWindow, requestAnimationFrameOnActiveWindow } from '.
 import { execCommandCompat } from './dom-exec-command';
 import { syntaxTree } from '@codemirror/language';
 import { EditorView } from "@codemirror/view";
-import { EditorSelection, EditorState, SelectionRange, Transaction, findClusterBreak } from '@codemirror/state';
+import { EditorSelection, SelectionRange, Transaction, findClusterBreak } from '@codemirror/state';
 import { deleteCharForward, cursorPageDown, cursorPageUp, undo } from '@codemirror/commands';
 import { getWordSpans, getBigWordSpans, findWordSpanOnLine } from './word-segmentation';
 import { exitTable, jumpAdjacentCell } from './table-navigation';
@@ -329,15 +329,24 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private killRing: string[] = [];
 	private static readonly KILL_RING_MAX = 120;
 	// "M-y is only valid immediately after a yank or another M-y."
-	// Tracked via CM6 state-OBJECT identity rather than a manually-
-	// reset boolean flag (the isKillChaining/plainTextareaGoalColumn
-	// pattern used elsewhere): CM6's EditorState is immutable, so ANY
-	// intervening dispatch (edit, cursor move, anything at all)
-	// produces a genuinely new state object, making this check
-	// self-invalidating with no need to thread a reset through every
-	// other command in this file. ringIndex is which killRing entry is
-	// currently showing; the next M-y press cycles to ringIndex+1.
-	private yankPopState: { cm: EditorView; state: EditorState; ringIndex: number } | null = null;
+	// Originally tracked via CM6 state-OBJECT identity (any intervening
+	// dispatch makes a new, immutable EditorState, so comparing by
+	// reference was meant to be self-invalidating with no manual reset
+	// needed) -- CONFIRMED LIVE BROKEN in a real vault: other installed
+	// community plugins commonly react to ANY document change by
+	// dispatching their OWN decoration/effect-only transaction right
+	// after it, which still swaps in a new EditorState object even
+	// though neither the document's own text nor the selection actually
+	// changed again. Identity alone false-invalidated on the very first
+	// M-y press, every time, whenever such a plugin is installed (this
+	// project's own E2E vault has none, which is why the test suite
+	// never caught this). Fixed to compare actual CONTENT (`docText`)
+	// and SELECTION instead, the same way `yankPopDomState` below
+	// already handles the DOM (title/property) case -- a decoration/
+	// effect-only transaction from another plugin changes neither, so
+	// it no longer false-trips this. ringIndex is which killRing entry
+	// is currently showing; the next M-y press cycles to ringIndex+1.
+	private yankPopState: { cm: EditorView; docText: string; selection: EditorSelection; ringIndex: number } | null = null;
 	// DOM (contenteditable title/property-text, and plain property-key
 	// <input>) counterpart of yankPopState above -- there's no immutable
 	// state object to compare by identity here, so this snapshots the
@@ -7903,7 +7912,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		// whatever was just inserted as the conceptual "front" of the
 		// ring. See yankPopState's own field comment for why this needs
 		// no manual invalidation elsewhere.
-		this.yankPopState = { cm, state: cm.state, ringIndex: 0 };
+		this.yankPopState = { cm, docText: cm.state.doc.toString(), selection: cm.state.selection, ringIndex: 0 };
 	}
 
 	// Multi-cursor-safe LP-cell counterpart. The inner view uses real '\n'
@@ -7939,7 +7948,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		inner.dispatch({ changes, selection, userEvent: 'input' });
 		if (scrollEl && savedScroll !== undefined) scrollEl.scrollTop = savedScroll;
 		// See yankOuter's own identical comment above.
-		this.yankPopState = { cm: inner, state: inner.state, ringIndex: 0 };
+		this.yankPopState = { cm: inner, docText: inner.state.doc.toString(), selection: inner.state.selection, ringIndex: 0 };
 	}
 
 	// M-y (Yank-pop): cycles the just-yanked text backward through the
@@ -7972,7 +7981,9 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// proven code just to extract a shared helper.
 	private yankPopOuter(editor: Editor) {
 		const cm = editor.cm;
-		if (!this.yankPopState || this.yankPopState.cm !== cm || this.yankPopState.state !== cm.state) return;
+		if (!this.yankPopState || this.yankPopState.cm !== cm ||
+			this.yankPopState.docText !== cm.state.doc.toString() ||
+			!this.yankPopState.selection.eq(cm.state.selection)) return;
 		if (this.killRing.length === 0) return;
 		if (!undo(cm)) return;
 
@@ -8000,14 +8011,16 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 
 		const selection = EditorSelection.create(this.mapSelectionAfterChanges(cm, changes, entries), newMainIndex);
 		cm.dispatch({ changes, selection, userEvent: 'input' });
-		this.yankPopState = { cm, state: cm.state, ringIndex };
+		this.yankPopState = { cm, docText: cm.state.doc.toString(), selection: cm.state.selection, ringIndex };
 	}
 
 	// Mirrors yankInTableLP's own per-range logic exactly.
 	private yankPopInTableLP(editor: Editor) {
 		const inner = editor.activeCM;
 		if (!inner || inner === editor.cm) return;
-		if (!this.yankPopState || this.yankPopState.cm !== inner || this.yankPopState.state !== inner.state) return;
+		if (!this.yankPopState || this.yankPopState.cm !== inner ||
+			this.yankPopState.docText !== inner.state.doc.toString() ||
+			!this.yankPopState.selection.eq(inner.state.selection)) return;
 		if (this.killRing.length === 0) return;
 		if (!undo(inner)) return;
 
@@ -8036,7 +8049,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const savedScroll = scrollEl?.scrollTop;
 		inner.dispatch({ changes, selection, userEvent: 'input' });
 		if (scrollEl && savedScroll !== undefined) scrollEl.scrollTop = savedScroll;
-		this.yankPopState = { cm: inner, state: inner.state, ringIndex };
+		this.yankPopState = { cm: inner, docText: inner.state.doc.toString(), selection: inner.state.selection, ringIndex };
 	}
 
 
