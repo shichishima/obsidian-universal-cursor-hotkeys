@@ -4873,3 +4873,14 @@ Full E2E suite: 314 passing, 5 failing — exactly the baseline 5
 pre-existing flaky specs, no regressions. Yank-pop (0.14.0) is now
 feature-complete across every context: body, table-cell, title,
 property-text, property NAME field, and pills.
+
+## Yank-pop (M-y) on a Bases table cell (feat/yank-pop)
+
+Confirms a Bases table cell's own text widget — which reuses the
+EXACT same DOM classes as the Properties panel's own text-like value
+widget (`.metadata-input-longtext`), already routed through
+`titleYank`/`titleYankPop`'s shared checkCallback branch — correctly
+gets Yank-pop too, with no code changes needed.
+
+✅ `yankPopBases.e2e.ts` (new): M-y cycles through a seeded ring on a
+Bases cell, one Undo reverts the whole chain.

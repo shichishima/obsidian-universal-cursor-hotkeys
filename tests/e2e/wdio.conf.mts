@@ -106,6 +106,7 @@ export const config: WebdriverIO.Config = {
 		'./specs/yankPop.e2e.ts',
 		'./specs/yankPopTitleProperty.e2e.ts',
 		'./specs/yankPopPill.e2e.ts',
+		'./specs/yankPopBases.e2e.ts',
 	]],
 
 	// Serial by default — confirmed live that running multiple Obsidian/

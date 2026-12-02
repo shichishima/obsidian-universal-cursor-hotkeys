@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Yank-pop, an Emacs-style command for cycling backward through the kill-ring:** repeatable after Yank, replacing the pasted text with progressively older entries. Works everywhere Yank already does — the note body, title, Properties, and Bases — and one Undo always reverts the whole chain in a single step. No hotkey assigned by default.
+
 ## [0.13.0] - 2026-11-26
 
 ### Added
