@@ -116,19 +116,21 @@ Every command this plugin adds, across all three paths above — not just macOS-
 
 | Command | Hotkey | What it does |
 |---|---|---|
-| Kill line | Ctrl+K | Cut from the cursor to the end of the line |
+| Kill line | Ctrl+K | Cut from the cursor to the end of the line; repeated kills in a row accumulate into one entry |
 | Set-mark | Ctrl+Space | Mark a point, then extend a real selection by moving the cursor |
 | Kill region | Ctrl+W | Cut the current selection |
 | Copy region | — | Copy the current selection without deleting it |
 | Yank | Ctrl+Y | Paste the most recent kill |
-| Yank-pop | — | Right after Yank, cycle backward through older kills |
+| Yank-pop | — | Right after Yank, cycle backward through older kills (one Undo reverts the whole chain) |
 | Delete char | Ctrl+D | Delete the character ahead of the cursor |
 | Undo / Redo | Ctrl+/ / — | Undo/redo, using each field's own native history |
 | Kill word left / right | — | Cut the word behind/ahead of the cursor |
 | Uppercase / Lowercase / Capitalize word | — | Dwim-style case conversion |
 | Transpose chars | — | Swap the two characters around the cursor |
 | Select all | — | Select the whole note |
-| Deselect | Ctrl+G | Clear the current selection or mark |
+| Deselect | Ctrl+G | Clear the current selection or mark, collapsing multiple cursors down to one |
+
+Kill line, Kill region, Kill word left/right, Copy region, and Yank all support multiple cursors — each range is killed, copied, or yanked independently.
 
 **Other hotkeys**
 
