@@ -9,7 +9,7 @@ import { execCommandCompat } from './dom-exec-command';
 import { syntaxTree } from '@codemirror/language';
 import { EditorView } from "@codemirror/view";
 import { EditorSelection, SelectionRange, Transaction, findClusterBreak } from '@codemirror/state';
-import { deleteCharForward, cursorPageDown, cursorPageUp } from '@codemirror/commands';
+import { deleteCharForward, cursorPageDown, cursorPageUp, undo } from '@codemirror/commands';
 import { getWordSpans, getBigWordSpans, findWordSpanOnLine } from './word-segmentation';
 import { exitTable, jumpAdjacentCell } from './table-navigation';
 import { cjkWordSelectionStyle } from './cjk-word-select';
@@ -320,6 +320,61 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// space until actually converted at the point of crossing.
 	private propertyGoalX: number | null = null;
 	private killCache: string = '';
+	// Yank-pop (M-y, CM6 only for now -- title/property not yet
+	// supported, see project_upcoming_tasks memory). killCache above
+	// always mirrors killRing[0] (the most recent kill) and keeps every
+	// existing kill call site untouched; killRing adds the OLDER
+	// entries a yank-pop cycle can reach. Max length matches real
+	// Emacs's own kill-ring-max default.
+	private killRing: string[] = [];
+	private static readonly KILL_RING_MAX = 120;
+	// "M-y is only valid immediately after a yank or another M-y."
+	// Originally tracked via CM6 state-OBJECT identity (any intervening
+	// dispatch makes a new, immutable EditorState, so comparing by
+	// reference was meant to be self-invalidating with no manual reset
+	// needed) -- CONFIRMED LIVE BROKEN in a real vault: other installed
+	// community plugins commonly react to ANY document change by
+	// dispatching their OWN decoration/effect-only transaction right
+	// after it, which still swaps in a new EditorState object even
+	// though neither the document's own text nor the selection actually
+	// changed again. Identity alone false-invalidated on the very first
+	// M-y press, every time, whenever such a plugin is installed (this
+	// project's own E2E vault has none, which is why the test suite
+	// never caught this). Fixed to compare actual CONTENT (`docText`)
+	// and SELECTION instead, the same way `yankPopDomState` below
+	// already handles the DOM (title/property) case -- a decoration/
+	// effect-only transaction from another plugin changes neither, so
+	// it no longer false-trips this. ringIndex is which killRing entry
+	// is currently showing; the next M-y press cycles to ringIndex+1.
+	private yankPopState: { cm: EditorView; docText: string; selection: EditorSelection; ringIndex: number } | null = null;
+	// DOM (contenteditable title/property-text, and plain property-key
+	// <input>) counterpart of yankPopState above -- there's no immutable
+	// state object to compare by identity here, so this snapshots the
+	// focus position (Selection API node+offset for contenteditable,
+	// selectionStart for the plain <input>) and the element's own
+	// current text, right after the last yank/yank-pop dispatch. "M-y
+	// still valid" means BOTH match the live DOM exactly: any edit
+	// changes the text, any cursor move changes the offset, so either
+	// kind of intervening action invalidates this the same
+	// self-checking way yankPopState's state-identity check does for
+	// CM6, confirmed live (see project_upcoming_tasks memory's
+	// 2026-12-01 entry) that a plain execCommand('undo') chains
+	// correctly here too, same as CM6's own undo().
+	private yankPopDomState: { el: HTMLElement; focusNode: Node | null; focusOffset: number; text: string; ringIndex: number } | null = null;
+	// Pill-specific counterpart (list/tags/aliases multiselect fields):
+	// a committed pill isn't tracked by any undo stack at all (native
+	// OR CM6), it's just this plugin's own propertyPillYank creating a
+	// new DOM element via insertText+Enter on the composing input --
+	// so there's no undo() to call. M-y instead removes the pill it
+	// tracks via the same synthetic-Backspace-on-the-pill technique
+	// propertyPillKillWord already uses (confirmed live this works
+	// even without real DOM focus on that pill), then commits a fresh
+	// one with the next ring entry the same way propertyPillYank does.
+	// `input` is where focus actually lands right after a pill commit
+	// (confirmed live, NOT the new pill itself) -- yank-pop's own
+	// checkCallback needs this to route an input-focused M-y press here
+	// instead of the generic title/property-text path.
+	private yankPopPillState: { input: HTMLElement; pill: HTMLElement; ringIndex: number } | null = null;
 	private _recenterStep = 0; // 0=center, 1=top, 2=bottom
 
 	// Emacs-style Set-mark: session-only, not persisted to settings (real
@@ -1200,6 +1255,49 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				if (checking) return true;
 				if (this.isComposing(editor)) return;
 				void this.yank(editor);
+			}
+		});
+
+		// M-y: CM6 (body/table-cell) only for now. Title/property return
+		// false (genuinely not yet supported) rather than true, unlike
+		// PROPERTY_ANY_ITEM_SELECTION_SELECTOR below (checkbox/date/etc,
+		// where Yank-pop has no meaning even once every surface is
+		// eventually covered) -- see project_upcoming_tasks memory.
+		this.addCommand({
+			id: 'yank-pop',
+			name: 'Yank-pop',
+			repeatable: true,
+			checkCallback: (checking: boolean) => {
+				const el = activeDocument.activeElement as HTMLElement | null;
+				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
+				if (titleEl) {
+					if (!checking) this.titleYankPop(titleEl);
+					return true;
+				}
+				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
+					if (!checking) {
+						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyYankPop(el as HTMLInputElement);
+						// A pill-yank's own commit always leaves focus on the
+						// composing input, never the new pill itself
+						// (confirmed live) -- route there instead of the
+						// generic titleYankPop whenever THIS input is the
+						// one a pill Yank-pop chain is still pending for.
+						else if (this.yankPopPillState?.input === el) this.propertyPillYankPop(el);
+						else this.titleYankPop(el);
+					}
+					return true;
+				}
+				// A pill ITSELF is never the active element right after a
+				// pill-yank (see above) -- nothing to continue here.
+				if (el?.matches?.(PROPERTY_MULTISELECT_PILL_SELECTOR)) return false;
+				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
+					return true; // no meaning here; claim the key and do nothing
+				}
+				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
+				if (!editor) return false;
+				if (checking) return true;
+				if (this.isComposing(editor)) return;
+				this.yankPop(editor);
 			}
 		});
 
@@ -2466,6 +2564,45 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 
 		this.titleGoalX = null;
 		execCommandCompat(titleEl.ownerDocument, 'insertText', text);
+		this.yankPopDomState = this.captureYankPopDomState(titleEl, 0);
+	}
+
+	// Shared by titleYank/titleYankPop/propertyKeyYank/propertyKeyYankPop
+	// -- captures the snapshot yankPopDomState's own field comment
+	// describes, right after a dispatch, for the NEXT M-y press to
+	// compare against.
+	private captureYankPopDomState(el: HTMLElement, ringIndex: number): { el: HTMLElement; focusNode: Node | null; focusOffset: number; text: string; ringIndex: number } {
+		if (el.instanceOf(HTMLInputElement)) {
+			return { el, focusNode: null, focusOffset: el.selectionStart ?? 0, text: el.value, ringIndex };
+		}
+		const sel = el.ownerDocument.getSelection();
+		return { el, focusNode: sel?.focusNode ?? null, focusOffset: sel?.focusOffset ?? 0, text: el.textContent ?? '', ringIndex };
+	}
+
+	// M-y for title/property-text/property-multi-input -- all three
+	// share titleYank's own Selection-API mechanism already, so this
+	// covers all of them too. Mirrors yankPop's CM6 design exactly,
+	// just using execCommandCompat(doc, 'undo') in place of CM6's
+	// `undo` command -- confirmed live this chains correctly here too
+	// (project_upcoming_tasks memory's 2026-12-01 entry): one real
+	// Ctrl-Z after an arbitrarily long M-y chain reverts it in a single
+	// step via the widget's own native undo stack, no custom merge
+	// logic needed.
+	private titleYankPop(titleEl: HTMLElement) {
+		const current = this.captureYankPopDomState(titleEl, -1); // ringIndex unused for the comparison itself
+		if (!this.yankPopDomState || this.yankPopDomState.el !== current.el ||
+			this.yankPopDomState.focusNode !== current.focusNode ||
+			this.yankPopDomState.focusOffset !== current.focusOffset ||
+			this.yankPopDomState.text !== current.text) return;
+		if (this.killRing.length === 0) return;
+		const doc = titleEl.ownerDocument;
+		if (!execCommandCompat(doc, 'undo')) return;
+
+		const ringIndex = (this.yankPopDomState.ringIndex + 1) % this.killRing.length;
+		const text = this.killRing[ringIndex].replace(/\n/g, '');
+		this.titleGoalX = null;
+		if (text) execCommandCompat(doc, 'insertText', text);
+		this.yankPopDomState = this.captureYankPopDomState(titleEl, ringIndex);
 	}
 
 	// feat/pill-kill-word-yank-roundtrip: Kill word left/right on an
@@ -2530,6 +2667,47 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		input.focus();
 		execCommandCompat(input.ownerDocument, 'insertText', text);
 		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+		this.yankPopPillState = this.capturePillYankPopState(row!, input, 0);
+	}
+
+	// Shared by propertyPillYank/propertyPillYankPop -- the newly-
+	// committed pill is always the LAST .multi-select-pill in the row
+	// right after the Enter dispatch above (propertyPillYank's own
+	// comment: "always appends a new pill at the list's own end").
+	private capturePillYankPopState(row: HTMLElement, input: HTMLElement, ringIndex: number): { input: HTMLElement; pill: HTMLElement; ringIndex: number } | null {
+		const pills = row.querySelectorAll<HTMLElement>(PROPERTY_MULTISELECT_PILL_SELECTOR);
+		const pill = pills[pills.length - 1];
+		return pill ? { input, pill, ringIndex } : null;
+	}
+
+	// M-y for an already-committed pill, reached via the composing
+	// INPUT (confirmed live that's where focus actually lands right
+	// after propertyPillYank's own commit, not the new pill itself).
+	// No undo() to call -- a committed pill isn't tracked by any undo
+	// stack -- so this removes the tracked pill via the same
+	// synthetic-Backspace-on-the-pill technique propertyPillKillWord
+	// already uses (confirmed live this works without real DOM focus
+	// on that pill), then commits a fresh one with the next ring entry
+	// the same way propertyPillYank does.
+	private propertyPillYankPop(input: HTMLElement) {
+		const row = input.closest<HTMLElement>(PROPERTY_ROW_SELECTOR);
+		if (!row) return;
+		const state = this.yankPopPillState;
+		if (!state || state.input !== input || !state.pill.isConnected) return;
+		const pills = row.querySelectorAll<HTMLElement>(PROPERTY_MULTISELECT_PILL_SELECTOR);
+		if (pills[pills.length - 1] !== state.pill) return; // something else changed the pill list since
+		if ((input.textContent ?? '') !== '') return; // something typed into the input since, chain broken
+		if (this.killRing.length === 0) return;
+
+		state.pill.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+
+		const ringIndex = (state.ringIndex + 1) % this.killRing.length;
+		const text = this.killRing[ringIndex].replace(/\n/g, '');
+		if (!text) { this.yankPopPillState = null; return; }
+		input.focus();
+		execCommandCompat(input.ownerDocument, 'insertText', text);
+		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+		this.yankPopPillState = this.capturePillYankPopState(row, input, ringIndex);
 	}
 
 	// Dispatches to whichever of Add-button/heading/title is actually
@@ -2863,6 +3041,24 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const text = raw.replace(/\n/g, '');
 		if (!text) return;
 		execCommandCompat(el.ownerDocument, 'insertText', text);
+		this.yankPopDomState = this.captureYankPopDomState(el, 0);
+	}
+
+	// M-y for the property NAME field (plain <input>) -- see
+	// titleYankPop's own comment for the shared design.
+	private propertyKeyYankPop(el: HTMLInputElement) {
+		const current = this.captureYankPopDomState(el, -1);
+		if (!this.yankPopDomState || this.yankPopDomState.el !== current.el ||
+			this.yankPopDomState.focusOffset !== current.focusOffset ||
+			this.yankPopDomState.text !== current.text) return;
+		if (this.killRing.length === 0) return;
+		const doc = el.ownerDocument;
+		if (!execCommandCompat(doc, 'undo')) return;
+
+		const ringIndex = (this.yankPopDomState.ringIndex + 1) % this.killRing.length;
+		const text = this.killRing[ringIndex].replace(/\n/g, '');
+		if (text) execCommandCompat(doc, 'insertText', text);
+		this.yankPopDomState = this.captureYankPopDomState(el, ringIndex);
 	}
 
 	// Item-selection mode's own row/heading/Add-button targets only ever
@@ -7373,8 +7569,17 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// buffer, so newly killed text goes in front of what's already cached,
 	// not after it — the reverse of every other (forward) kill in this file.
 	private updateKillCache(text: string, prepend = false): void {
-		if (!this.isKillChaining) { this.killCache = text; return; }
+		if (!this.isKillChaining) {
+			this.killCache = text;
+			// A genuinely new kill (not chaining an existing one) pushes a
+			// fresh ring entry -- chaining below updates THIS SAME entry
+			// in place instead, matching killCache's own chaining shape.
+			this.killRing.unshift(text);
+			if (this.killRing.length > universalCursorHotkeysPlugin.KILL_RING_MAX) this.killRing.length = universalCursorHotkeysPlugin.KILL_RING_MAX;
+			return;
+		}
 		this.killCache = prepend ? text + this.killCache : this.killCache + text;
+		this.killRing[0] = this.killCache;
 	}
 
 
@@ -7700,6 +7905,14 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 
 		const selection = EditorSelection.create(this.mapSelectionAfterChanges(cm, changes, entries), newMainIndex);
 		cm.dispatch({ changes, selection, userEvent: 'input' });
+		// Arms Yank-pop (M-y): ringIndex 0 regardless of whether `raw`
+		// actually came from killRing[0] or the OS clipboard diverging
+		// from it (see yank's own clipboard-first fallback) -- the first
+		// M-y press after this always cycles to killRing[1], treating
+		// whatever was just inserted as the conceptual "front" of the
+		// ring. See yankPopState's own field comment for why this needs
+		// no manual invalidation elsewhere.
+		this.yankPopState = { cm, docText: cm.state.doc.toString(), selection: cm.state.selection, ringIndex: 0 };
 	}
 
 	// Multi-cursor-safe LP-cell counterpart. The inner view uses real '\n'
@@ -7734,6 +7947,109 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const savedScroll = scrollEl?.scrollTop;
 		inner.dispatch({ changes, selection, userEvent: 'input' });
 		if (scrollEl && savedScroll !== undefined) scrollEl.scrollTop = savedScroll;
+		// See yankOuter's own identical comment above.
+		this.yankPopState = { cm: inner, docText: inner.state.doc.toString(), selection: inner.state.selection, ringIndex: 0 };
+	}
+
+	// M-y (Yank-pop): cycles the just-yanked text backward through the
+	// shared kill-ring, CM6 (body/table-cell) only for now -- title/
+	// property not yet supported, see project_upcoming_tasks memory's
+	// 2026-12-01 entries for the full design history (an earlier
+	// Transaction.addToHistory.of(false)-based design was tried and
+	// confirmed BROKEN live: it clears undoDepth to 0 instead of
+	// merging into the existing entry). This instead calls the plain
+	// `undo` command to remove the PREVIOUS yank/yank-pop's own
+	// transaction entirely (document AND history), then dispatches a
+	// completely ordinary fresh insert of the next ring entry --
+	// undoDepth stays at exactly 1 throughout an arbitrarily long
+	// chain, confirmed live, so one real Ctrl-Z after the whole chain
+	// reverts it in a single step with the pre-yank selection restored
+	// correctly, using CM6's own already-trusted undo machinery with no
+	// custom merge logic of this plugin's own.
+	private yankPop(editor: Editor) {
+		if (editor.inTableCell) {
+			this.yankPopInTableLP(editor);
+			return;
+		}
+		this.yankPopOuter(editor);
+	}
+
+	// Mirrors yankOuter's own per-range logic exactly (table-escape
+	// included) -- duplicated rather than shared, same precedent as
+	// every other outer/inner pair in this file (e.g. copyRegion/
+	// copyRegionInTableLP), to avoid touching yankOuter's own already-
+	// proven code just to extract a shared helper.
+	private yankPopOuter(editor: Editor) {
+		const cm = editor.cm;
+		if (!this.yankPopState || this.yankPopState.cm !== cm ||
+			this.yankPopState.docText !== cm.state.doc.toString() ||
+			!this.yankPopState.selection.eq(cm.state.selection)) return;
+		if (this.killRing.length === 0) return;
+		if (!undo(cm)) return;
+
+		const ringIndex = (this.yankPopState.ringIndex + 1) % this.killRing.length;
+		const raw = this.killRing[ringIndex];
+		const sel = cm.state.selection;
+		const main = sel.main;
+		const pieces = this.splitYankTextForCursors(raw, sel.ranges.length);
+
+		const changes: { from: number; to: number; insert: string }[] = [];
+		const entries: { kind: 'cursor'; pos: number }[] = [];
+		let newMainIndex = -1;
+
+		sel.ranges.forEach((range, i) => {
+			const isMain = range === main;
+			const from = editor.offsetToPos(range.from);
+			const lineText = editor.getLine(from.line);
+			const inTable = this.isTableLineSourceMode(lineText);
+			const piece = this.dedupListMarkerOnPaste(lineText.slice(0, from.ch), pieces[i]);
+			const text = inTable ? piece.replace(/\|/g, '\\|').replace(/\n/g, '<br>') : piece;
+			changes.push({ from: range.from, to: range.to, insert: text });
+			if (isMain) newMainIndex = entries.length;
+			entries.push({ kind: 'cursor', pos: range.to });
+		});
+
+		const selection = EditorSelection.create(this.mapSelectionAfterChanges(cm, changes, entries), newMainIndex);
+		cm.dispatch({ changes, selection, userEvent: 'input' });
+		this.yankPopState = { cm, docText: cm.state.doc.toString(), selection: cm.state.selection, ringIndex };
+	}
+
+	// Mirrors yankInTableLP's own per-range logic exactly.
+	private yankPopInTableLP(editor: Editor) {
+		const inner = editor.activeCM;
+		if (!inner || inner === editor.cm) return;
+		if (!this.yankPopState || this.yankPopState.cm !== inner ||
+			this.yankPopState.docText !== inner.state.doc.toString() ||
+			!this.yankPopState.selection.eq(inner.state.selection)) return;
+		if (this.killRing.length === 0) return;
+		if (!undo(inner)) return;
+
+		const ringIndex = (this.yankPopState.ringIndex + 1) % this.killRing.length;
+		const raw = this.killRing[ringIndex];
+		const sel = inner.state.selection;
+		const main = sel.main;
+		const pieces = this.splitYankTextForCursors(raw, sel.ranges.length);
+
+		const changes: { from: number; to: number; insert: string }[] = [];
+		const entries: { kind: 'cursor'; pos: number }[] = [];
+		let newMainIndex = -1;
+
+		sel.ranges.forEach((range, i) => {
+			const isMain = range === main;
+			const subLine = inner.state.doc.lineAt(range.from);
+			const beforeCursor = subLine.text.slice(0, range.from - subLine.from);
+			const piece = this.dedupListMarkerOnPaste(beforeCursor, pieces[i]);
+			changes.push({ from: range.from, to: range.to, insert: piece });
+			if (isMain) newMainIndex = entries.length;
+			entries.push({ kind: 'cursor', pos: range.to });
+		});
+
+		const selection = EditorSelection.create(this.mapSelectionAfterChanges(inner, changes, entries), newMainIndex);
+		const scrollEl    = editor.cm?.scrollDOM;
+		const savedScroll = scrollEl?.scrollTop;
+		inner.dispatch({ changes, selection, userEvent: 'input' });
+		if (scrollEl && savedScroll !== undefined) scrollEl.scrollTop = savedScroll;
+		this.yankPopState = { cm: inner, docText: inner.state.doc.toString(), selection: inner.state.selection, ringIndex };
 	}
 
 
