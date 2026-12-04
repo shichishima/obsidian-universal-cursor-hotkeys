@@ -4933,3 +4933,41 @@ Full E2E suite: not yet re-run after this fix (command/property/pill
 contexts use `yankPopDomState`, already content/selection-based and
 unaffected). CM6-only spec (`yankPop.e2e.ts`) reran clean:
 6 passing, 0 failing.
+
+## Yank-pop (M-y): now clears an active Set-mark selection, like Yank (fix/yank-pop-markactive)
+
+Found while brushing up the website docs for Yank-pop: `yank()` (the
+plain Yank command) explicitly clears `markActive` right where it
+replaces the current selection/text; Yank-pop replaces text the exact
+same way across all 4 of its implementations (`yankPopOuter`/
+`yankPopInTableLP` for body/table-cell, `titleYankPop` for title/
+property-text, `propertyKeyYankPop` for the property NAME field) but
+never cleared `markActive` in any of them. Confirmed live via a
+throwaway diagnostic spec (not committed): Yank, then Ctrl-Space to
+arm Set-mark (doesn't move the caret, so the yank-pop chain stays
+valid), then M-y -- the text changed underneath but `markActive`
+stayed `true`, leaving a stale armed mark a following arrow key would
+incorrectly extend a selection from.
+
+Fix: added `this.markActive = false` right after each implementation's
+own `undo()` call, matching where `yank()`'s own sibling functions
+(`titleYank`/`propertyKeyYank`) do the same. `yankPopOuter`/
+`yankPopInTableLP` only needed this one line -- `isKillChaining`/
+`_recenterStep` already get reset there via the shared CM6
+`updateListener` (confirmed via the pre-existing Recenter-cycle-reset
+behavior, which already covered Yank-pop correctly). `titleYankPop`/
+`propertyKeyYankPop` got the same 3-line reset
+(`_recenterStep`/`markActive`/`isKillChaining`) their own `titleYank`/
+`propertyKeyYank` siblings already have. `propertyPillYankPop`
+deliberately left untouched: its own sibling `propertyPillYank`
+doesn't do any of these resets either, so adding them only to the Pop
+half would be a new, unprecedented asymmetry, not a fix.
+
+✅ Added regression tests: `yankPop.e2e.ts` (6) (body/CM6),
+`yankPopTitleProperty.e2e.ts` (5) (title), (6) (property NAME field) --
+each does Yank, arms Set-mark (which doesn't move the caret, so the
+chain stays valid), then M-y, and confirms `markActive` is `false`
+afterward. All 13 pre-existing yank-pop tests
+(`yankPop.e2e.ts`/`yankPopTitleProperty.e2e.ts`/`yankPopPill.e2e.ts`/
+`yankPopBases.e2e.ts`) plus these 3 new ones pass; `propertyPillYankPop`
+intentionally has no equivalent test, matching the code decision above.

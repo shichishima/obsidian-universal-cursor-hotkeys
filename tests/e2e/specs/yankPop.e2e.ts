@@ -233,4 +233,33 @@ describe('Yank-pop (M-y)', function () {
 		})
 		await expect(afterUndo).toBe('x')
 	})
+
+	it('(6) regression: Yank-pop clears an active Set-mark selection, same as Yank', async function () {
+		// Yank-pop replaces text the exact same way Yank does, but its own
+		// yankPopOuter originally never cleared markActive the way yank()
+		// does -- found while brushing up the docs, confirmed live via a
+		// throwaway diagnostic that the mark stayed armed (stale) even
+		// though the text underneath had already changed.
+		await openNote('YankPop6.md', 'alpha\nbeta\ntarget: \n')
+		await browser.executeObsidian(({ app, obsidian }) => {
+			app.workspace.getActiveViewOfType(obsidian.MarkdownView)!.editor.setCursor({ line: 0, ch: 0 })
+		})
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:kill-line')
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-down')
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:kill-line')
+
+		await browser.executeObsidian(({ app, obsidian }) => {
+			app.workspace.getActiveViewOfType(obsidian.MarkdownView)!.editor.setCursor({ line: 2, ch: 'target: '.length })
+		})
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:yank')
+		// Set-mark doesn't move the cursor/selection at all, so the
+		// yank-pop chain (tracked via doc text + selection) stays valid.
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:set-mark')
+		await expect(await browser.executeObsidian(({ app }) =>
+			(app as any).plugins.plugins['universal-cursor-hotkeys'].markActive)).toBe(true)
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:yank-pop')
+		await expect(await browser.executeObsidian(({ app }) =>
+			(app as any).plugins.plugins['universal-cursor-hotkeys'].markActive)).toBe(false)
+	})
 })
