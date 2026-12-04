@@ -332,7 +332,7 @@ TOP / BOTTOM 命令可以在 **For everyone** 页面中分配给相同的按键�
 <details>
 <summary>Kill line</summary>
 
-此命令旨在再现 Emacs 的 kill-line 风格行为。与 macOS 版 Obsidian 的 `control` + `K` 不同，它可以累积连续操作，并通过 `Ctrl` + `Y` 粘贴。另一方面，与真正的 Emacs 的 kill-line 不同，它没有 kill ring（带历史记录的缓冲区），而是通过系统剪贴板实现与其他应用程序之间的复制和粘贴。
+此命令旨在再现 Emacs 的 kill-line 行为。与 macOS 版 Obsidian 自带的 `Ctrl` + `K` 不同，连续执行的 Kill 会不断累积，并可通过 `Ctrl` + `Y` 一并粘贴。与真正的 Emacs 一样，它维护着一个 kill ring（带历史记录的缓冲区），可以用 Yank-pop 逐步回溯历史记录。其中最新的一条还会与系统剪贴板保持同步，因此仍可与其他应用程序互相复制粘贴。
 
 **Kill line 的具体行为**
 
@@ -410,7 +410,7 @@ TOP / BOTTOM 命令可以在 **For everyone** 页面中分配给相同的按键�
   - 在范围选择模式开启的状态下再次执行 Set mark，会重置当前为止的选择范围，并将当前光标位置重新设为起点。
 - **范围选择模式的自动解除：**以下任一操作都会解除起点：
   - 执行 Deselect 命令
-  - 执行编辑类命令（Kill line、Kill region、Copy region、Yank、Uppercase / Lowercase / Capitalize word、Delete char、Transpose chars、Kill word left / right、Undo / Redo）
+  - 执行编辑类命令（Kill line、Kill region、Copy region、Yank、Yank-pop、Uppercase / Lowercase / Capitalize word、Delete char、Transpose chars、Kill word left / right、Undo / Redo）
   - 使用系统标准的复制/剪切/粘贴，或 Backspace / Delete
   - 使用未经按键升级的物理方向键移动光标
   - 使用鼠标点击移动光标
@@ -506,6 +506,31 @@ TOP / BOTTOM 命令可以在 **For everyone** 页面中分配给相同的按键�
 - **剪贴板中存储了多个单元格时：**剪切/复制多个单元格时，系统剪贴板中会以表格结构存储。Obsidian 标准粘贴可以作为表格粘贴，而 Yank 只会粘贴表格的源代码。（粘贴到纯文本中会显示为表格，但粘贴到单元格内则会粘贴表格的 Markdown 源代码）
 - **剪贴板中存储了图片时：**当系统剪贴板中存有图片时，Obsidian 标准粘贴会将图片文件保存到仓库中，并插入嵌入链接（`![[保存到仓库中的文件名]]`），而 Yank 只会将文件名作为文本粘贴。
 - **源代码模式的表格单元格内：**系统标准粘贴不会转换换行符或竖线字符，而是直接原样插入，因此粘贴包含多行文本或竖线字符的内容会破坏表格结构。Yank 会先将换行符转换为 `<br>`、竖线字符转换为 `\|` 后再插入，因此能保持表格结构。
+
+</details>
+
+<Anchor id="yank-pop" />
+<details>
+<summary>Yank-pop</summary>
+
+将 Yank 或 Yank-pop 刚粘贴的内容替换为 kill ring 中的上一条历史记录。相当于 Emacs 的 yank-pop（`M-y`）命令，维护着一个最多 120 条的 kill ring。
+
+**Yank-pop 的具体行为**
+
+- **紧接在 Yank 之后，或紧接在 Yank-pop 自身之后执行时：**将刚粘贴的文本替换为 kill ring 中的上一条历史记录。
+  - 重复执行会继续往更早的历史回溯；到达最早的记录后，会回到最新的记录并循环。
+- **在其他任意时刻执行：**不执行任何操作。
+  - 与真正的 Emacs 相同，Yank-pop 只有在紧接 Yank 或 Yank-pop 之后执行才有意义。
+  - 期间夹杂任何其他操作（包括光标移动）都会终止这个连续状态。
+- **撤销（Undo）：**无论重复执行 Yank-pop 多少次，一次撤销总会直接恢复到最初 Yank 执行前的状态（而不是回到上一次 Yank-pop 之前）。
+- **可用范围：**在 Yank 可用的所有位置均可使用。
+  - 笔记正文（表格之外、表格单元格内均可）
+  - 标题行
+  - 属性（属性名称、文本类型的属性值、列表 / 标签 / 别名）
+  - Bases 表格单元格
+- **多光标支持：**所有光标会同时替换为同一条 kill ring 历史记录。
+  - 该历史记录的内容如何分配到各光标位置，遵循与 Yank 相同的规则。
+- kill ring 最多保留 120 条记录，与真正的 Emacs 默认值相同。只有最新的 1 条记录（Yank 粘贴的那一条）会与系统剪贴板保持同步，因此通过 Yank-pop 回溯到更旧的记录，不会影响粘贴到 Obsidian 外部的内容。
 
 </details>
 
@@ -699,7 +724,7 @@ Obsidian 标准的全选快捷键在 Windows 下是 `Ctrl` + `A`，但这个按�
   - 无论光标位于纯文本还是表格内，行为都相同。
 - **循环的重置：**进行键盘输入、光标移动、鼠标点击等编辑操作后，下一次按下时会从中央重新开始循环。
   - 但执行 Kill line 或 Kill word left / right 时，循环不会被重置。
-  - Kill region、Copy region、Yank 会重置循环。
+  - Kill region、Copy region、Yank、Yank-pop 会重置循环。
 在属性和 Bases 表格中也同样可用。
 
 </details>
