@@ -2597,6 +2597,9 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		if (this.killRing.length === 0) return;
 		const doc = titleEl.ownerDocument;
 		if (!execCommandCompat(doc, 'undo')) return;
+		this._recenterStep = 0; // matches titleYank's own call site
+		this.markActive = false;
+		this.isKillChaining = false;
 
 		const ringIndex = (this.yankPopDomState.ringIndex + 1) % this.killRing.length;
 		const text = this.killRing[ringIndex].replace(/\n/g, '');
@@ -3054,6 +3057,9 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		if (this.killRing.length === 0) return;
 		const doc = el.ownerDocument;
 		if (!execCommandCompat(doc, 'undo')) return;
+		this._recenterStep = 0; // matches propertyKeyYank's own call site
+		this.markActive = false;
+		this.isKillChaining = false;
 
 		const ringIndex = (this.yankPopDomState.ringIndex + 1) % this.killRing.length;
 		const text = this.killRing[ringIndex].replace(/\n/g, '');
@@ -7986,6 +7992,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			!this.yankPopState.selection.eq(cm.state.selection)) return;
 		if (this.killRing.length === 0) return;
 		if (!undo(cm)) return;
+		this.markActive = false; // matches yankOuter's own call site (yank() clears it) -- this replaces that same text, so the mark shouldn't survive it either
 
 		const ringIndex = (this.yankPopState.ringIndex + 1) % this.killRing.length;
 		const raw = this.killRing[ringIndex];
@@ -8023,6 +8030,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			!this.yankPopState.selection.eq(inner.state.selection)) return;
 		if (this.killRing.length === 0) return;
 		if (!undo(inner)) return;
+		this.markActive = false; // see yankPopOuter's own identical call site
 
 		const ringIndex = (this.yankPopState.ringIndex + 1) % this.killRing.length;
 		const raw = this.killRing[ringIndex];
