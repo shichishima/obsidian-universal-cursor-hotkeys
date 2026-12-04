@@ -181,4 +181,54 @@ describe('Yank-pop (M-y) for title / property-text / property-key', function () 
 		})
 		await expect(text).toBe('YankPopTitle4')
 	})
+
+	async function markActive() {
+		return browser.executeObsidian(({ app }) =>
+			(app as any).plugins.plugins['universal-cursor-hotkeys'].markActive)
+	}
+
+	it('(5) regression: title M-y clears an active Set-mark selection, same as Yank', async function () {
+		await openNote('YankPopTitle5.md', 'body\n')
+		await seedKillRing(['two', 'one'])
+
+		await browser.executeObsidian(({ app, obsidian }) => {
+			const view = app.workspace.getActiveViewOfType(obsidian.MarkdownView)!
+			const title = view.containerEl.querySelector(".inline-title[contenteditable='true']") as HTMLElement
+			title.focus()
+			const sel = title.ownerDocument.getSelection()!
+			const range = title.ownerDocument.createRange()
+			range.selectNodeContents(title)
+			range.collapse(false)
+			sel.removeAllRanges()
+			sel.addRange(range)
+		})
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:yank')
+		// Set-mark doesn't move the caret, so the yank-pop chain stays valid.
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:set-mark')
+		await expect(await markActive()).toBe(true)
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:yank-pop')
+		await expect(await markActive()).toBe(false)
+	})
+
+	it('(6) regression: property NAME field M-y clears an active Set-mark selection, same as Yank', async function () {
+		await openNote('YankPopTitle6.md', '---\nmyText: v\n---\nbody\n')
+		await seedKillRing(['two', 'one'])
+
+		await browser.executeObsidian(({ app, obsidian }) => {
+			const view = app.workspace.getActiveViewOfType(obsidian.MarkdownView)!
+			const row = view.containerEl.querySelector('.metadata-property[data-property-key="mytext"]') as HTMLElement
+			const key = row.querySelector('.metadata-property-key-input') as HTMLInputElement
+			key.focus()
+			key.setSelectionRange(key.value.length, key.value.length)
+		})
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:yank')
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:set-mark')
+		await expect(await markActive()).toBe(true)
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:yank-pop')
+		await expect(await markActive()).toBe(false)
+	})
 })
