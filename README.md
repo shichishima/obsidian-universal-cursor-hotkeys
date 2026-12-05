@@ -97,6 +97,65 @@ Like For everyone, these are ordinary Obsidian Commands bound to real hotkeys �
 
 ---
 
+## Full command list
+
+Every command this plugin adds, across all three paths above — not just macOS-style. "Hotkey" is this plugin's own recommended macOS-style mapping; nothing is bound by default until you apply it (**Settings → Universal Cursor Hotkeys**) or assign your own (**Settings → Hotkeys**). Most of Cursor movement and Editing (see the macOS-style section above for specifics — Ctrl+P/N/B/F/A/E, Set-mark, Kill & Yank) also reach the title field, frontmatter Properties, and Bases table views, not just the note body; a few (TOP/BOTTOM, for instance) are note-body-only.
+
+**Cursor movement**
+
+| Command | Hotkey | What it does |
+|---|---|---|
+| UP / DOWN | Ctrl+P / Ctrl+N | Move a line, keeping your column across table rows |
+| LEFT / RIGHT | Ctrl+B / Ctrl+F | Move a character |
+| HOME / END | Ctrl+A / Ctrl+E | Move to the start/end of the line (Smart home-aware) |
+| TOP / BOTTOM | — | Jump to the very start/end of the note |
+| Page up / Page down | — | Scroll a full screen, cursor included — table cells too |
+| Word left / Word right | — | Move by word, CJK-aware |
+
+**Editing**
+
+| Command | Hotkey | What it does |
+|---|---|---|
+| Kill line | Ctrl+K | Cut from the cursor to the end of the line; repeated kills in a row accumulate into one entry |
+| Set-mark | Ctrl+Space | Mark a point, then extend a real selection by moving the cursor |
+| Kill region | Ctrl+W | Cut the current selection |
+| Copy region | — | Copy the current selection without deleting it |
+| Yank | Ctrl+Y | Paste the most recent kill |
+| Yank-pop | — | Right after Yank, cycle backward through older kills (one Undo reverts the whole chain) |
+| Delete char | Ctrl+D | Delete the character ahead of the cursor |
+| Undo / Redo | Ctrl+/ / — | Undo/redo, using each field's own native history |
+| Kill word left / right | — | Cut the word behind/ahead of the cursor |
+| Uppercase / Lowercase / Capitalize word | — | Dwim-style case conversion |
+| Transpose chars | — | Swap the two characters around the cursor |
+| Select all | — | Select the whole note |
+| Deselect | Ctrl+G | Clear the current selection or mark, collapsing multiple cursors down to one |
+
+Kill line, Kill region, Kill word left/right, Copy region, and Yank all support multiple cursors — each range is killed, copied, or yanked independently.
+
+**Other hotkeys**
+
+| Command | Hotkey | What it does |
+|---|---|---|
+| Recenter-top-bottom | Ctrl+L | Cycle the cursor's line between center, top, and bottom of the view |
+| Recenter | — | Scroll the cursor's line to the center of the view |
+
+**Table navigation**
+
+| Command | Hotkey | What it does |
+|---|---|---|
+| Move to cell left / right / above / below | — | Moves to the adjacent cell, landing at its start (left/right never wraps to another row). Live Preview only. |
+| Exit table above / below | — | Moves to the line directly above/below the table (adds one if the table is at the very start/end of the note). Works in Live Preview and Source Mode. |
+
+**Add cursor**
+
+| Command | Hotkey | What it does |
+|---|---|---|
+| Add cursor above / below | Alt+↑ / Alt+↓ | Adds a multi-cursor above/below, same character column — works inside table cells too |
+
+📖 Full details on every command → [Command reference](https://shichishima.github.io/obsidian-universal-cursor-hotkeys/command-details)
+
+---
+
 Obsidian's Live Preview is genuinely great, I think, and it renders and edits Markdown tables well. It just falls a little short in this one specific way — and that one thing seems to weigh on its reputation more than it should. This plugin exists to close that gap and make Obsidian's Live Preview that much better. If it helps your everyday note-taking in Obsidian, that's exactly what it's here for.
 
 ## Acknowledgments

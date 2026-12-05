@@ -4701,3 +4701,273 @@ range's head, not the pre-kill selection. The existing 6 tests above
 all still pass unaffected (none of their post-undo states had an
 active selection to begin with, so the added collapse call is a no-op
 for them).
+
+## Yank-pop (M-y) -- CM6 (body/table-cell) only (feat/yank-pop)
+
+0.14.0's own feature. Design history (two prior sessions' worth of
+false starts, fully written up in the `project_upcoming_tasks` memory
+— read that before touching this code again): a `Transaction.
+addToHistory.of(false)`-based undo-merging design was proposed, then
+confirmed live to be flat-out WRONG (it clears `undoDepth` to 0
+instead of merging into the existing entry, making the whole chain
+including the original yank un-undoable). Replaced with an
+undo-then-reinsert design, confirmed working live: each M-y press
+calls the plain `undo` command (`@codemirror/commands`) to remove the
+PREVIOUS yank/yank-pop's own transaction entirely, then dispatches a
+completely ordinary fresh insert of the next kill-ring entry.
+`undoDepth` stays at exactly 1 throughout an arbitrarily long chain,
+so one real Ctrl-Z after the whole thing reverts it in a single step
+with the pre-yank selection restored correctly (CM6's own standard
+undo/selection-restore machinery handles it, no custom merge logic of
+this plugin's own) — and Redo lands on the final M-y step, not an
+intermediate one.
+
+Data structure: `killCache` (string) is untouched and still mirrors
+`killRing[0]` (the most recent kill) — every existing kill call site
+across all 4 contexts stays exactly as-is. `killRing: string[]` (max
+120 entries, matching real Emacs's own `kill-ring-max` default) is
+maintained entirely inside the single shared `updateKillCache`
+chokepoint already used by every kill command in this file: a
+genuinely new kill unshifts a fresh entry, a chaining kill updates the
+existing front entry in place — zero changes needed to any of the
+~15 individual kill-command implementations.
+
+"M-y is only valid immediately after a yank or another M-y" is
+enforced by comparing the document's actual content and selection
+against a snapshot taken right after the last yank/M-y — not a
+manually-reset boolean flag like `isKillChaining`. (An earlier design
+compared CM6 `EditorState` object-IDENTITY instead, on the reasoning
+that CM6's state is immutable so ANY intervening dispatch produces a
+new object; this was later found broken in real-world use — see the
+dedicated section below — and replaced with the content/selection
+comparison described here.)
+
+Scope: CM6 (body + table-cell) only. Title/property deliberately
+return `false` (not yet supported) from `yank-pop`'s own
+`checkCallback`, distinct from `PROPERTY_ANY_ITEM_SELECTION_SELECTOR`
+(checkbox/date/etc.), which returns `true` (claim-and-no-op, same as
+`yank` itself treats it — permanently meaningless there, not just
+not-yet-implemented).
+
+✅ `yankPop.e2e.ts` (new): (1) single cursor, 3 separately-killed
+lines cycled through, one real Undo reverts the whole 3-step chain,
+Redo restores the final step; (2) M-y with no preceding yank is a
+no-op; (3) an intervening cursor move between Yank and M-y breaks the
+chain; (4) multi-cursor (2 cursors) cycle independently, one Undo
+reverts both; (5) table cell, cycling inside the inner view, one Undo
+reverts the whole chain. Each test creates its own fresh note — an
+early version of this file reused one static fixture across all 5
+`it` blocks and leaked mutated state between them (confirmed live:
+test (2) saw test (1)'s own leftover "target: alpha" instead of a
+fresh "target: "), since every one of these tests destructively edits
+its own content.
+
+Full E2E suite: 299 passing, 14 failing on first run — the usual 5
+pre-existing flaky specs plus 9 new-looking failures, all
+`WebDriverError: Cannot read properties of null (reading
+'containerEl')` inside each spec's own `openNote`/setup helper (a
+WebDriver/window-state error, not a test assertion) — isolated reruns
+of all 3 affected spec files (`titleKillLine.e2e.ts`/
+`titleKillWord.e2e.ts`/`titleDeleteChar.e2e.ts`) passed cleanly,
+confirming environmental noise (same category as this session's
+earlier "No tab group found" clusters), not a regression from
+`updateKillCache`'s own change.
+
+## Yank-pop (M-y) for title/property-text/property-key (feat/yank-pop)
+
+Extends the CM6-only Yank-pop above to the title field, a property's
+own contenteditable value widget (`propertyText`/`propertyMultiInput`,
+both already reusing `titleYank`'s own mechanism, so this covers all
+of them at once), and the property NAME field (plain `<input>`).
+
+Revokes the "accept 1 Ctrl-Z per M-y press" asymmetry this project had
+accepted back on 2026-11-06: prompted by the same question the CM6 fix
+above raised — does the same undo-then-reinsert trick also work for a
+contenteditable's NATIVE undo stack? — tested live via a throwaway
+diagnostic (run then deleted, not committed) using
+`document.execCommand('undo')` called PROGRAMMATICALLY (not a real
+keypress): chaining insert→undo→insert→undo→insert, then ONE final
+`execCommand('undo')`, correctly reverts ALL THE WAY back to the
+pre-first-insert text (not just the last step), and
+`execCommand('redo')` correctly lands on the final step — exactly
+mirroring CM6's own `undoDepth`-stays-at-1 behavior.
+`titleKillLine.e2e.ts` test (2) had already established that a
+SINGLE programmatic `execCommand('undo')` works; this confirms
+CHAINING multiple such calls also works, which had never been tested.
+
+Since contenteditable/plain-`<input>` has no immutable state object to
+compare by identity the way CM6's `EditorState` does, "M-y only valid
+right after a yank/M-y" is instead enforced by snapshotting the focus
+position (Selection API node+offset, or `selectionStart` for the plain
+`<input>`) and the widget's own current text right after each
+dispatch, then requiring an EXACT match on the next M-y press — any
+edit changes the text, any cursor move changes the offset, so either
+kind of intervening action invalidates it the same self-checking way
+`yankPopState`'s state-identity check does for CM6.
+
+Property pill Yank-pop (list/tags/aliases) is explicitly NOT yet
+supported (`yank-pop`'s own `checkCallback` returns `false` for
+`PROPERTY_MULTISELECT_PILL_SELECTOR`) — `propertyPillYank`'s own
+mechanism hasn't been analyzed for this yet.
+
+✅ `yankPopTitleProperty.e2e.ts` (new): (1) title, a seeded 3-entry
+ring cycled through M-y, one real Undo reverts the whole chain, Redo
+restores the final step; (2) property-text (contenteditable value
+widget), same chain + Undo; (3) property NAME field (plain `<input>`),
+same chain + Undo; (4) M-y with no preceding yank is a no-op.
+`killRing` is seeded directly on the plugin instance rather than via
+real Kill-line presses (already covered end-to-end by `yankPop.e2e.ts`
+for CM6) — this file's own focus is the yank-pop mechanism itself
+across these 3 widgets. Caught one real test-setup bug while writing
+this: `titleYank`/`propertyKeyYank` both prefer the real OS clipboard
+over `killCache` (see their own comments) — seeding only the plugin's
+internal fields without also calling `navigator.clipboard.writeText`
+left stale clipboard content (left over from the real system clipboard
+outside the test) getting yanked instead of the seeded ring, exactly
+matching the precedent already set by `titleYank.e2e.ts`'s own
+`openNote` helper, which this one had initially missed.
+
+Full E2E suite: 303 passing, 14 failing on the first run — the usual 5
+pre-existing flaky specs plus 9 new-looking failures
+(`propertyItemSelection.e2e.ts`/`propertyCtrlBf.e2e.ts`), all the same
+`WebDriverError: Cannot read properties of null (reading
+'containerEl')` setup-helper error already seen earlier this session;
+isolated reruns of both affected spec files passed cleanly (6 passing
+each), confirming environmental noise, not a regression.
+
+## Yank-pop (M-y) for an already-committed pill (feat/yank-pop)
+
+Completes Yank-pop's remaining context: a pill in a tags/list/aliases
+multiselect field, the round-trip counterpart to
+`propertyPillKillWordYankRoundtrip.e2e.ts`'s own Yank test.
+
+Structurally different from every other Yank-pop context: a committed
+pill isn't tracked by any undo stack (native OR CM6) at all — it's
+just this plugin's own `propertyPillYank` creating a new DOM element
+via `insertText`+a synthetic Enter on the composing input, so there's
+no `undo` to call. Confirmed live via a throwaway diagnostic (run then
+deleted, not committed) exactly where focus lands right after that
+commit: the composing INPUT, never the new pill itself. Also confirmed
+live which removal technique actually works: dispatching a synthetic
+Backspace ON THE INPUT (an "empty-input-Backspace-deletes-the-last-
+pill" pattern many tag widgets implement) does NOT remove the pill,
+but dispatching it directly ON THE PILL ELEMENT does — even without
+giving that pill real DOM focus first, confirming
+`propertyPillKillWord`'s own existing removal technique generalizes
+here without needing real focus.
+
+`propertyPillYankPop` removes the pill it tracks via that same
+synthetic-Backspace-on-the-pill technique, then commits a fresh pill
+with the next ring entry the same way `propertyPillYank` does.
+`yank-pop`'s own `checkCallback`, when focus is on the composing
+input, now checks whether a pill Yank-pop chain is pending for THAT
+exact input before falling through to the generic title/property-text
+path — since after a pill commit, the active element matches
+`PROPERTY_MULTISELECT_INPUT_SELECTOR`, not a pill, the routing can't
+rely on "is a pill currently focused" the way `propertyPillYank`
+itself does.
+
+✅ `yankPopPill.e2e.ts` (new): (1) M-y replaces the just-yanked pill
+with the next ring entry, and chains through a second M-y; (2) typing
+into the composing input between Yank and M-y breaks the chain.
+
+Full E2E suite: 314 passing, 5 failing — exactly the baseline 5
+pre-existing flaky specs, no regressions. Yank-pop (0.14.0) is now
+feature-complete across every context: body, table-cell, title,
+property-text, property NAME field, and pills.
+
+## Yank-pop (M-y) on a Bases table cell (feat/yank-pop)
+
+Confirms a Bases table cell's own text widget — which reuses the
+EXACT same DOM classes as the Properties panel's own text-like value
+widget (`.metadata-input-longtext`), already routed through
+`titleYank`/`titleYankPop`'s shared checkCallback branch — correctly
+gets Yank-pop too, with no code changes needed.
+
+✅ `yankPopBases.e2e.ts` (new): M-y cycles through a seeded ring on a
+Bases cell, one Undo reverts the whole chain.
+
+## Yank-pop (M-y): fixed a real-vault "stops working" regression (feat/yank-pop)
+
+A real-world report after the above shipped: M-y stopped working
+during actual use, and stayed broken even after restarting Obsidian.
+Not reproduced in this project's own E2E vault. Console logging added
+temporarily to every Yank/Yank-pop function (not committed as-is,
+removed once the cause was found) captured the actual failure in a
+real vault: `yankPopOuter`'s own state-match guard failed on the very
+first M-y press, every single time, right after a successful arm.
+
+Root cause: CM6 (body/table-cell) Yank-pop originally tracked "M-y is
+still valid" via `EditorState` object-IDENTITY (`yankPopState.state
+=== cm.state`, see the section above). This breaks the moment another
+installed community plugin reacts to an edit by dispatching its OWN
+transaction right after it — a decoration/effects-only one that
+changes neither the document's text nor the selection — since CM6's
+state is immutable and any dispatch at all produces a new object
+reference regardless of what it actually changed. Identity alone
+false-invalidated on literally the first M-y press whenever such a
+plugin is installed, which this project's own clean E2E vault (no
+such plugin) never exercises — explaining why the test suite never
+caught it.
+
+Fix: replaced the `state: EditorState` field with `docText: string`
+(`cm.state.doc.toString()`) and `selection: EditorSelection` (compared
+via `.eq()`), mirroring exactly the content/selection-snapshot
+approach `yankPopDomState` already used for the title/property DOM
+case. A reactive plugin's effects-only transaction changes neither, so
+it no longer trips this guard; a real edit or cursor move still does,
+same as before.
+
+✅ `yankPop.e2e.ts`: added test (3b), simulating exactly this —
+dispatches a transaction carrying no changes and no selection change
+(annotated `Transaction.userEvent.of('other-plugin.decoration')`,
+standing in for the reactive plugin) between Yank and M-y, and
+confirms M-y still cycles to the next ring entry instead of becoming a
+no-op. Test (3)'s own "intervening cursor move breaks the chain" case
+was adjusted from a round-trip (cursor-left then cursor-right, which
+lands back on the exact same selection and no longer counts as
+"something happened" under the new content/selection check) to a
+single cursor-left that actually leaves the selection elsewhere.
+
+Full E2E suite: not yet re-run after this fix (command/property/pill
+contexts use `yankPopDomState`, already content/selection-based and
+unaffected). CM6-only spec (`yankPop.e2e.ts`) reran clean:
+6 passing, 0 failing.
+
+## Yank-pop (M-y): now clears an active Set-mark selection, like Yank (fix/yank-pop-markactive)
+
+Found while brushing up the website docs for Yank-pop: `yank()` (the
+plain Yank command) explicitly clears `markActive` right where it
+replaces the current selection/text; Yank-pop replaces text the exact
+same way across all 4 of its implementations (`yankPopOuter`/
+`yankPopInTableLP` for body/table-cell, `titleYankPop` for title/
+property-text, `propertyKeyYankPop` for the property NAME field) but
+never cleared `markActive` in any of them. Confirmed live via a
+throwaway diagnostic spec (not committed): Yank, then Ctrl-Space to
+arm Set-mark (doesn't move the caret, so the yank-pop chain stays
+valid), then M-y -- the text changed underneath but `markActive`
+stayed `true`, leaving a stale armed mark a following arrow key would
+incorrectly extend a selection from.
+
+Fix: added `this.markActive = false` right after each implementation's
+own `undo()` call, matching where `yank()`'s own sibling functions
+(`titleYank`/`propertyKeyYank`) do the same. `yankPopOuter`/
+`yankPopInTableLP` only needed this one line -- `isKillChaining`/
+`_recenterStep` already get reset there via the shared CM6
+`updateListener` (confirmed via the pre-existing Recenter-cycle-reset
+behavior, which already covered Yank-pop correctly). `titleYankPop`/
+`propertyKeyYankPop` got the same 3-line reset
+(`_recenterStep`/`markActive`/`isKillChaining`) their own `titleYank`/
+`propertyKeyYank` siblings already have. `propertyPillYankPop`
+deliberately left untouched: its own sibling `propertyPillYank`
+doesn't do any of these resets either, so adding them only to the Pop
+half would be a new, unprecedented asymmetry, not a fix.
+
+✅ Added regression tests: `yankPop.e2e.ts` (6) (body/CM6),
+`yankPopTitleProperty.e2e.ts` (5) (title), (6) (property NAME field) --
+each does Yank, arms Set-mark (which doesn't move the caret, so the
+chain stays valid), then M-y, and confirms `markActive` is `false`
+afterward. All 13 pre-existing yank-pop tests
+(`yankPop.e2e.ts`/`yankPopTitleProperty.e2e.ts`/`yankPopPill.e2e.ts`/
+`yankPopBases.e2e.ts`) plus these 3 new ones pass; `propertyPillYankPop`
+intentionally has no equivalent test, matching the code decision above.
