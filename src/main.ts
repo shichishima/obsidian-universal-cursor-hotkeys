@@ -43,9 +43,6 @@ const PROPERTY_KEY_EDIT_SELECTOR = '.metadata-property-key-input';
 // included here only so Ctrl-P/N still gets cleanly swallowed on them
 // instead of falling through to the body editor underneath.
 const PROPERTY_DATE_TYPE_SELECTOR = 'input[type="date"], input[type="datetime-local"]';
-const PROPERTY_CURSOR_PNBF_SELECTOR =
-	`${PROPERTY_VALUE_EDIT_SELECTOR}, ${PROPERTY_MULTISELECT_INPUT_SELECTOR}, ${PROPERTY_DATE_TYPE_SELECTOR}`;
-const PROPERTY_CURSOR_LR_SELECTOR = `${PROPERTY_CURSOR_PNBF_SELECTOR}, ${PROPERTY_KEY_EDIT_SELECTOR}`;
 // feat/checkcallback-frontmatter-completion: every command that's
 // meaningful on BOTH the text value-edit widget (contenteditable) and
 // the name/key-edit input (plain <input>) — Home/End, Word left/right,
@@ -59,18 +56,13 @@ const PROPERTY_CURSOR_LR_SELECTOR = `${PROPERTY_CURSOR_PNBF_SELECTOR}, ${PROPERT
 // not-yet-committed chip in a tags/list/aliases field): confirmed a
 // real gap found live (same category as the row/heading/Add-button fix
 // below) — it's a contenteditable DIV just like PROPERTY_VALUE_EDIT_SELECTOR,
-// so titleXxx already works on it mechanically, but it was missing from
-// this selector entirely, so every one of these commands fell through
-// to the body editor's own fallback while the user was mid-typing a new
-// tag. Deliberately NOT extended to the already-COMMITTED pill
-// (PROPERTY_MULTISELECT_PILL_SELECTOR) — a single pill has no
-// "line"/"word"/"region" concept of its own text to operate on; that's
-// handled separately, per command, alongside PROPERTY_ANY_ITEM_SELECTION_SELECTOR
-// below. Still deliberately NOT extended to checkbox/date/row/heading/
-// Add-button — none of those have a meaningful text concept either.
-const PROPERTY_TEXT_LIKE_EDIT_SELECTOR = `${PROPERTY_VALUE_EDIT_SELECTOR}, ${PROPERTY_MULTISELECT_INPUT_SELECTOR}, ${PROPERTY_KEY_EDIT_SELECTOR}`;
+// so titleXxx already works on it mechanically. A single committed pill
+// (PROPERTY_MULTISELECT_PILL_SELECTOR) has no "line"/"word"/"region"
+// concept of its own text to operate on, nor do checkbox/date/row/
+// heading/Add-button — none of these atoms get a text-editing cell in
+// COMMAND_SURFACE_MATRIX for commands in this family.
 // feat/native-widget-shift-arrow-auto-arm: the Selection-API-based
-// subset of PROPERTY_TEXT_LIKE_EDIT_SELECTOR (everything except
+// subset of what used to be one PROPERTY_TEXT_LIKE_EDIT_SELECTOR (everything except
 // PROPERTY_KEY_EDIT_SELECTOR, which is a plain <input> with no
 // Selection API of its own — handled separately via selectionStart/
 // selectionEnd/selectionDirection instead), plus TITLE_SELECTOR, which
@@ -83,13 +75,6 @@ const NATIVE_SELECTION_EXTEND_TARGET_SELECTOR = `${TITLE_SELECTOR}, ${PROPERTY_V
 // checkbox/date/datetime/number — Ctrl-G is the ONE command that
 // reaches these too (unlike Ctrl-PNBF above): there's no mark/Selection
 // concept to clear there, just the native-Escape-dispatch exit.
-const PROPERTY_SIMPLE_EXIT_ONLY_SELECTOR =
-	'input.metadata-input-checkbox, input.metadata-input-text.mod-date, input.metadata-input-text.mod-datetime, input.metadata-input-number';
-// Ctrl-G's own matching selector: every value-widget type (broader than
-// Ctrl-PNBF's own PROPERTY_CURSOR_PNBF_SELECTOR, which excludes
-// checkbox and the multiselect pill), plus the name/key-edit input.
-const PROPERTY_ANY_VALUE_WIDGET_SELECTOR =
-	`${PROPERTY_VALUE_EDIT_SELECTOR}, ${PROPERTY_MULTISELECT_INPUT_SELECTOR}, ${PROPERTY_MULTISELECT_PILL_SELECTOR}, ${PROPERTY_SIMPLE_EXIT_ONLY_SELECTOR}, ${PROPERTY_KEY_EDIT_SELECTOR}`;
 const PROPERTY_HEADING_SELECTOR = '.metadata-properties-heading';
 const PROPERTY_ADD_BUTTON_SELECTOR = '.metadata-add-button';
 // Item-selection mode's own row container — native ArrowUp/Down already
@@ -116,53 +101,183 @@ const PROPERTY_ROW_SELECTOR = '.metadata-property';
 // with no PNBF concept at all, not something Ctrl-N/P/B/F could ever
 // reach.
 const BASES_TABLE_CONTAINER_SELECTOR = '.bases-table-container';
-// feat/checkcallback-frontmatter-completion: a real gap found live —
-// every PROPERTY_TEXT_LIKE_EDIT_SELECTOR-scoped command (Home/End, Word
-// motion, Set-mark, Kill-line/word, Delete-char, Kill/Copy-region,
-// Yank) falls through to the body-editor fallback when none of its own
-// checks match, which silently operated on the BODY's current line/mark
-// instead of doing nothing when focus was actually on a plain
-// item-selection target — these commands have no meaning there at all
-// (a row has no "line"/"word"/"region" concept), so they need to be
-// explicitly claimed-and-no-op'd rather than left to fall through.
+// feat/checkcallback-frontmatter-completion / fix/property-multiselect-
+// pill-command-fallthrough / fix/property-simple-type-command-
+// fallthrough: three real gaps found live, one per atom (row/heading/
+// Add-button/Bases-container, then the multiselect pill, then checkbox/
+// date/datetime/number) — each one has no "line"/"word"/"region"/
+// Selection-API concept of its own, so a text-structural command
+// (Home/End, Word motion, Set-mark, Kill-line/word, Delete-char, Kill/
+// Copy-region, Yank) silently fell through to the BODY editor's own
+// current line/mark instead of doing nothing, until each was explicitly
+// given a `true` (claim-and-no-op) cell in COMMAND_SURFACE_MATRIX
+// instead (confirmed live via a throwaway diagnostic for the date-input
+// case: Set-mark there armed markActive on the body underneath, before
+// this fix).
 //
-// fix/property-multiselect-pill-command-fallthrough: a second instance
-// of the exact same gap, found live while documenting LEFT/RIGHT's own
-// title/Properties/Bases coverage — PROPERTY_MULTISELECT_PILL_SELECTOR
-// (an already-COMMITTED pill in a tags/list/aliases field) was missing
-// from here too, for the same reason: a single pill has no "line"/
-// "word"/"region" concept of its own. Confirmed live against real
-// physical keys with no hotkey bound (so only native Obsidian/Chromium
-// handling could respond) that Home/End/Delete-char are genuinely
-// no-ops on a focused pill, matching this selector's own convention —
-// added here for those two plus Set-mark/Kill-line/Kill-region/
-// Copy-region, none of which have any native physical-key equivalent
-// on a pill at all.
-//
-// Word left/right, Kill word left/right, and Yank are the exceptions:
-// each checks PROPERTY_MULTISELECT_PILL_SELECTOR separately, before
-// this selector, and acts rather than no-ops. Word left/right:
+// Word left/right, Kill word left/right, and Yank are the exceptions for
+// the multiselect pill specifically — their own `propertyMultiPill` cell
+// below runs a real handler instead of `true`. Word left/right:
 // confirmed live that native Option-Left/Right moves to the previous/
 // next pill (the same result cursor-left/right's own native-fallback
-// dispatch already produces for plain Left/Right on a pill). Kill
-// word left/right (feat/pill-kill-word-yank-roundtrip): native
-// Option-Backspace deletes the pill outright (Option-Delete forward
-// is a no-op) — this plugin's own version is deliberately symmetric
-// instead (every other Kill word always kills something and pushes
-// it to the kill-cache/clipboard), see propertyPillKillWord's own
-// comment. Yank: the round-trip counterpart, appending a new pill at
-// the list's own end — see propertyPillYank's own comment for why
-// it's scoped to the pill only, not the composing input.
-// fix/property-simple-type-command-fallthrough: a third instance of the
-// same gap, found live while documenting Set-mark's own title/Properties/
-// Bases coverage — PROPERTY_SIMPLE_EXIT_ONLY_SELECTOR (checkbox/date/
-// datetime/number) was missing from here too, same reason as the pill:
-// none of these commands have any meaningful operation on a widget with
-// no Selection-API-reachable text/cursor concept at all. Confirmed live
-// via a throwaway diagnostic that Set-mark on a focused date input armed
-// markActive on the BODY editor underneath before this fix.
-const PROPERTY_ANY_ITEM_SELECTION_SELECTOR =
-	`${PROPERTY_ROW_SELECTOR}, ${PROPERTY_HEADING_SELECTOR}, ${PROPERTY_ADD_BUTTON_SELECTOR}, ${BASES_TABLE_CONTAINER_SELECTOR}, ${PROPERTY_MULTISELECT_PILL_SELECTOR}, ${PROPERTY_SIMPLE_EXIT_ONLY_SELECTOR}`;
+// dispatch already produces for plain Left/Right on a pill). Kill word
+// left/right (feat/pill-kill-word-yank-roundtrip): native Option-
+// Backspace deletes the pill outright (Option-Delete forward is a
+// no-op) — this plugin's own version is deliberately symmetric instead
+// (every other Kill word always kills something and pushes it to the
+// kill-cache/clipboard), see propertyPillKillWord's own comment. Yank:
+// the round-trip counterpart, appending a new pill at the list's own
+// end — see propertyPillYank's own comment for why it's scoped to the
+// pill only, not the composing input.
+
+// feat/checkcallback-surface-matrix: every command above this point (and
+// every one still to be ported) had its own hand-written checkCallback,
+// independently re-deriving the same title/property/Bases branching shape
+// -- confirmed live, reading through all of them, that this was genuinely
+// repetitive, not just superficially similar. Below is a declarative
+// replacement: one row per command in COMMAND_SURFACE_MATRIX, one column
+// per atomic surface a focused element can actually be, dispatched by the
+// single generic makeSurfaceCheckCallback below instead of 24 hand-rolled
+// copies of the same shape.
+//
+// The 13 element-based surfaces are the ATOMS the existing composed
+// selectors above (PROPERTY_TEXT_LIKE_EDIT_SELECTOR, PROPERTY_CURSOR_LR_
+// SELECTOR, PROPERTY_ANY_ITEM_SELECTION_SELECTOR, etc.) are built from --
+// confirmed via Obsidian's own extracted property-widget source that
+// checkbox/number/date/datetime are four genuinely distinct DOM structures
+// (`.metadata-input-checkbox`, `.metadata-input-number`, `.metadata-input-
+// text.mod-date`, `.metadata-input-text.mod-datetime`), even though this
+// plugin's own commands currently treat several of them identically --
+// and that tags/aliases/multitext all share the exact same `.multi-select-
+// input`/`.multi-select-pill` DOM classes regardless of Obsidian's own
+// (different) internal type name for each, so they're deliberately NOT
+// split further here. `editor` (the CM6 body fallback) is kept separate
+// from the 13 DOM-selector-matched ones below: its own "is this
+// applicable" check is "does an active MarkdownView have an editor",
+// not a selector match against activeElement, and its handler needs the
+// real `Editor` object, not an `HTMLElement`.
+type ElementSurfaceId =
+	| 'title' | 'propertyText' | 'propertyMultiInput' | 'propertyMultiPill'
+	| 'propertyKey' | 'propertyCheckbox' | 'propertyNumber' | 'propertyDate'
+	| 'propertyDatetime' | 'propertyHeading' | 'propertyAddButton' | 'propertyRow'
+	| 'basesTableContainer' | 'plainTextarea' | 'plainInput';
+
+// HTMLInputElement and HTMLTextAreaElement expose the exact same
+// selectionStart/End/Direction/value/setSelectionRange surface -- the
+// propertyKeyXxx family below (originally written for the property NAME
+// <input>) is generic over this shared shape, which is also what the
+// `plainTextarea` matrix surface reuses it for.
+type TextEditableElement = HTMLInputElement | HTMLTextAreaElement;
+
+// `title` alone uses `.closest()` rather than `.matches()` -- confirmed
+// via grep across every existing checkCallback that this asymmetry is
+// already deliberate and consistent (every other selector is checked with
+// plain `.matches()` against activeElement itself, never a `.closest()`
+// walk), preserved here rather than normalized away.
+const ELEMENT_SURFACE_DETECTORS: Record<ElementSurfaceId, (el: HTMLElement) => HTMLElement | null> = {
+	title:               el => el.closest<HTMLElement>(TITLE_SELECTOR),
+	propertyText:        el => el.matches(PROPERTY_VALUE_EDIT_SELECTOR) ? el : null,
+	propertyMultiInput:  el => el.matches(PROPERTY_MULTISELECT_INPUT_SELECTOR) ? el : null,
+	propertyMultiPill:   el => el.matches(PROPERTY_MULTISELECT_PILL_SELECTOR) ? el : null,
+	propertyKey:         el => el.matches(PROPERTY_KEY_EDIT_SELECTOR) ? el : null,
+	propertyCheckbox:    el => el.matches('input.metadata-input-checkbox') ? el : null,
+	propertyNumber:      el => el.matches('input.metadata-input-number') ? el : null,
+	propertyDate:        el => el.matches('input.metadata-input-text.mod-date') ? el : null,
+	propertyDatetime:    el => el.matches('input.metadata-input-text.mod-datetime') ? el : null,
+	propertyHeading:     el => el.matches(PROPERTY_HEADING_SELECTOR) ? el : null,
+	propertyAddButton:   el => el.matches(PROPERTY_ADD_BUTTON_SELECTOR) ? el : null,
+	propertyRow:         el => el.matches(PROPERTY_ROW_SELECTOR) ? el : null,
+	basesTableContainer: el => el.matches(BASES_TABLE_CONTAINER_SELECTOR) ? el : null,
+	// Generic -- ANY plain <textarea>, not just Excalidraw's own
+	// `textarea.excalidraw-wysiwyg`, so any third-party plugin's own
+	// textarea widget gets the same Emacs commands for free. Confirmed
+	// safe against Obsidian's own core textarea usages (rename-textarea,
+	// copy-search-result-textarea, debug-textarea, file-recovery-text):
+	// none of them lose anything by this, since once a bare/modified key
+	// is bound to ANY command it's unconditionally swallowed app-wide
+	// regardless of this matrix's own decision (see
+	// project_key_upgrades_qsa_delegation_architecture memory) -- adding
+	// textarea coverage only ever replaces "swallowed and nothing
+	// happens" with "swallowed and UCH's own Emacs command runs," never
+	// the other way around. Deliberately NOT narrowed to
+	// `.excalidraw-wysiwyg` or any other plugin-specific class.
+	plainTextarea:       el => el.tagName === 'TEXTAREA' ? el : null,
+	// Generic -- ANY plain <input> whose type genuinely supports text
+	// selection (selectionStart/End/setSelectionRange throw or return
+	// null on the other types -- number/date/email/checkbox/etc. --
+	// same reason propertyNumber/propertyDate/propertyCheckbox above are
+	// their own narrow selectors rather than falling through to here).
+	// password is EXCLUDED deliberately, unlike every other type here:
+	// Kill/Copy region would put the password's own plaintext into the
+	// shared kill-ring and the real OS clipboard, a real exposure this
+	// plugin shouldn't cause even though the field's own native
+	// behavior already allows manual copy -- erring toward not touching
+	// password fields at all rather than relying on that symmetry.
+	plainInput:          el => el.tagName === 'INPUT' && ['text', 'search', 'tel', 'url'].includes((el as HTMLInputElement).type) ? el : null,
+};
+const ELEMENT_SURFACE_IDS = Object.keys(ELEMENT_SURFACE_DETECTORS) as ElementSurfaceId[];
+
+// A cell's value: `true` claims the key and does nothing (matches the
+// original code's own "no meaning here; claim the key and do nothing"
+// convention); `false` means this surface IS recognized but is
+// deliberately NOT claimed here (falls through to native handling) --
+// kept distinct from simply omitting the key so a reader can tell
+// "considered and rejected" from "never considered," matching this
+// codebase's own convention of documenting *why* a surface is left
+// unclaimed (e.g. cursor-home's Bases branch) rather than leaving that
+// reasoning implicit; a function claims the key and runs the handler.
+type SurfaceCell<El = HTMLElement> = true | false | ((el: El) => void);
+type CommandSurfaceRow = { [K in ElementSurfaceId]?: SurfaceCell } & {
+	editor?: SurfaceCell<Editor>;
+	// cursor-up/down/left/right's own unconditional top-of-function guard
+	// (`if (this.suppressNativeArrowFallback) return false;`) -- short-
+	// circuits every surface below, including title, so it can't be
+	// expressed as a per-surface cell. Checked first, before any surface
+	// detection, when present.
+	preGuard?: () => boolean;
+};
+
+// Built once per plugin instance (see buildCommandSurfaceMatrix, called
+// from onload) rather than as a bare module-level constant: every cell's
+// handler closes over `this` to call the plugin's own methods (same
+// pattern every pre-existing checkCallback already used), so the matrix
+// itself has to live where `this` is available.
+type CommandSurfaceMatrix = Partial<Record<string, CommandSurfaceRow>>;
+
+// Replaces 24 independently hand-written checkCallbacks (and, once
+// editorCallback-based commands are ported too, every remaining one) with
+// a single generic dispatcher reading from the plugin's own
+// commandSurfaceMatrix. Order among the 13 element surfaces never
+// matters: they're mutually exclusive DOM element classes (an
+// activeElement can match at most one), confirmed by their own
+// underlying CSS selectors/widget implementations never overlapping.
+function makeSurfaceCheckCallback(plugin: universalCursorHotkeysPlugin, commandId: string) {
+	return (checking: boolean): boolean => {
+		const row = plugin.commandSurfaceMatrix[commandId];
+		if (row?.preGuard && !row.preGuard()) return false;
+		const el = activeDocument.activeElement as HTMLElement | null;
+		if (row && el) {
+			for (const id of ELEMENT_SURFACE_IDS) {
+				const cell = row[id];
+				if (cell === undefined) continue;
+				const matched = ELEMENT_SURFACE_DETECTORS[id](el);
+				if (!matched) continue;
+				if (cell === false) return false;
+				if (cell !== true && !checking) cell(matched);
+				return true;
+			}
+		}
+		if (row?.editor !== undefined) {
+			const editor = plugin.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
+			if (editor) {
+				if (row.editor === false) return false;
+				if (row.editor !== true && !checking) row.editor(editor);
+				return true;
+			}
+		}
+		return false;
+	};
+}
 
 // Extend the Obsidian Editor interface to include the internal CodeMirror 6 instance (EditorView)
 declare module "obsidian" {
@@ -319,6 +434,15 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// NOT currently on has no meaning for that side's own coordinate
 	// space until actually converted at the point of crossing.
 	private propertyGoalX: number | null = null;
+	// Goal column for Ctrl-P/N through a plainTextarea's own logical
+	// lines (plain character-offset-within-line, NOT a pixel X like
+	// titleGoalX/propertyGoalX above -- there's no Selection API/
+	// getClientRects() inside a <textarea> to measure a visual column
+	// with, so this intentionally only tracks LOGICAL (\n-delimited)
+	// lines for now, same simplification as plainTextareaLineBounds
+	// below. Reset to null by every other plainTextarea-reachable
+	// command, same invalidation shape as isKillChaining.
+	private plainTextareaGoalColumn: number | null = null;
 	private killCache: string = '';
 	// Yank-pop (M-y, CM6 only for now -- title/property not yet
 	// supported, see project_upcoming_tasks memory). killCache above
@@ -383,6 +507,11 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// anchor is already sitting at the point Set mark was pressed; motion
 	// commands extend the selection from there while this is true.
 	private markActive: boolean = false;
+
+	// feat/checkcallback-surface-matrix: built once by buildCommandSurfaceMatrix
+	// (called from onload, before any addCommand), consulted by every
+	// command's checkCallback via makeSurfaceCheckCallback above.
+	commandSurfaceMatrix: CommandSurfaceMatrix = {};
 
 	// feat/native-widget-shift-arrow-auto-arm: mirrors the body's own
 	// CM6 updateListener auto-arm logic (mouse drag / Shift+Arrow arms
@@ -458,491 +587,544 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		return !!(editor.cm?.composing || editor.activeCM?.composing);
 	}
 
+	// feat/checkcallback-surface-matrix: one row per command, replacing
+	// each one's own hand-written checkCallback. `ANY_ITEM_SELECTION_NOOP`
+	// factors out the repeated "no meaning here; claim the key and do
+	// nothing" group (PROPERTY_ANY_ITEM_SELECTION_SELECTOR's own 9 atoms)
+	// that most commands below spread in as-is, overriding only the
+	// specific cells that genuinely differ for that command -- matching
+	// each command's own PRE-EXISTING behavior exactly, confirmed against
+	// every one of its original checkCallback branches (including real
+	// gaps like cursor-up/down/left/right never claiming checkbox/number/
+	// a multiselect pill at all, left as a deliberate, faithful omission
+	// here rather than "fixed" as part of this refactor).
+	private buildCommandSurfaceMatrix(): CommandSurfaceMatrix {
+		const ANY_ITEM_SELECTION_NOOP: CommandSurfaceRow = {
+			propertyMultiPill: true, propertyRow: true, propertyHeading: true,
+			propertyAddButton: true, basesTableContainer: true,
+			propertyCheckbox: true, propertyNumber: true, propertyDate: true, propertyDatetime: true,
+		};
+		// keyboard-quit's own two repeated shapes (ANY_VALUE_WIDGET's own
+		// internal branching, re-derived per atom since the original
+		// branched WITHIN one selector match rather than across several).
+		const quitRefocus = (el: HTMLElement) => {
+			const basesContainer = el.closest<HTMLElement>(BASES_TABLE_CONTAINER_SELECTOR);
+			if (basesContainer) basesContainer.focus();
+			else el.closest<HTMLElement>(PROPERTY_ROW_SELECTOR)?.focus();
+		};
+		const quitTitleLikeThenRefocus = (el: HTMLElement) => { this.titleKeyboardQuit(el); quitRefocus(el); };
+		const escapeRedispatch = (el: HTMLElement) =>
+			el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+
+		return {
+			'cursor-home': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => this.titleMoveToLineBoundary(el, false),
+				propertyText: el => this.titleMoveToLineBoundary(el, false),
+				propertyMultiInput: el => this.titleMoveToLineBoundary(el, false),
+				propertyKey: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, false),
+				// Logical-line-only -- see plainTextareaLineBounds' own comment.
+				plainTextarea: el => this.plainTextareaMoveToLineBoundary(el as HTMLTextAreaElement, false),
+				// A plain <input> is always single-line -- same whole-
+				// value jump as propertyKey above, not the multi-line
+				// plainTextarea variant.
+				plainInput: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, false),
+				// Bases' cell-selection-mode bare Home/End ("jump to first/
+				// last column") is a plain addEventListener('keydown', ...)
+				// on .bases-table-container, not an Obsidian command --
+				// returning false lets a real Ctrl-A/E keypress reach it
+				// untouched. Does NOT fix the bare-Home/End-via-Key-Upgrade
+				// case though: confirmed live that once a bare key is bound
+				// to ANY command, the physical keypress never becomes a DOM
+				// keydown event at all -- a confirmed, unfixable
+				// architectural wall, not a gap left for later. See
+				// tests/E2E.md's "Bases native-shortcut collisions" section.
+				basesTableContainer: false,
+				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorHome(editor); },
+			},
+			'cursor-end': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => this.titleMoveToLineBoundary(el, true),
+				propertyText: el => this.titleMoveToLineBoundary(el, true),
+				propertyMultiInput: el => this.titleMoveToLineBoundary(el, true),
+				propertyKey: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, true),
+				plainTextarea: el => this.plainTextareaMoveToLineBoundary(el as HTMLTextAreaElement, true),
+				plainInput: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, true),
+				basesTableContainer: false, // see cursor-home's own identical cell above
+				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorEnd(editor); },
+			},
+			'cursor-up': {
+				preGuard: () => !this.suppressNativeArrowFallback,
+				title: el => this.titleMoveLine(el, false),
+				propertyText: el => this.propertyMoveLineOrNoop(el, false),
+				propertyMultiInput: el => this.propertyMoveLineOrNoop(el, false),
+				propertyKey: el => this.propertyMoveLineOrNoop(el, false),
+				propertyDate: el => this.propertyMoveLineOrNoop(el, false),
+				propertyDatetime: el => this.propertyMoveLineOrNoop(el, false),
+				plainTextarea: el => this.plainTextareaMoveLine(el as HTMLTextAreaElement, false),
+				plainInput: true, // always single-line -- no vertical concept, same as propertyKey/propertyDate above
+				propertyHeading: el => this.propertyHeadingEscapeToTitle(el),
+				// isBareArrowKeyUpgradeSelfBound guards against self-collision:
+				// if a Key Upgrade binds this exact bare key to this exact
+				// command, dispatching a synthetic ArrowUp would just
+				// re-intercept itself instead of reaching Obsidian's own
+				// native row-navigation listener -- move focus directly
+				// instead, replicating what native would have done.
+				propertyRow: el => { if (this.isBareArrowKeyUpgradeSelfBound('cursor-up')) this.propertyRowMoveUp(el); else this.propertyNativeArrowFallback(el, 'ArrowUp'); },
+				propertyAddButton: el => { if (this.isBareArrowKeyUpgradeSelfBound('cursor-up')) this.propertyRowMoveUp(el); else this.propertyNativeArrowFallback(el, 'ArrowUp'); },
+				// Same self-collision risk as propertyRow above, but Bases'
+				// own active-cell state is private/internal with no public
+				// API and no manual replacement available -- skip the
+				// dispatch outright when self-bound (no-op) rather than a
+				// guessed .focus() that could desync Bases' own rendering.
+				basesTableContainer: el => { if (!this.isBareArrowKeyUpgradeSelfBound('cursor-up')) this.propertyNativeArrowFallback(el, 'ArrowUp'); },
+				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorUp(editor); },
+			},
+			'cursor-down': {
+				preGuard: () => !this.suppressNativeArrowFallback,
+				title: el => this.titleMoveLineOrEscapeToBody(el),
+				propertyText: el => this.propertyMoveLineOrNoop(el, true),
+				propertyMultiInput: el => this.propertyMoveLineOrNoop(el, true),
+				propertyKey: el => this.propertyMoveLineOrNoop(el, true),
+				propertyDate: el => this.propertyMoveLineOrNoop(el, true),
+				propertyDatetime: el => this.propertyMoveLineOrNoop(el, true),
+				plainTextarea: el => this.plainTextareaMoveLine(el as HTMLTextAreaElement, true),
+				plainInput: true, // see cursor-up's own identical cell above
+				propertyHeading: el => this.propertyHeadingCtrlN(el),
+				propertyAddButton: el => this.propertyAddButtonEscapeToBody(el),
+				propertyRow: el => { if (this.isBareArrowKeyUpgradeSelfBound('cursor-down')) this.propertyRowMoveDown(el); else this.propertyNativeArrowFallback(el, 'ArrowDown'); },
+				basesTableContainer: el => { if (!this.isBareArrowKeyUpgradeSelfBound('cursor-down')) this.propertyNativeArrowFallback(el, 'ArrowDown'); },
+				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorDown(editor); },
+			},
+			'cursor-left': {
+				preGuard: () => !this.suppressNativeArrowFallback,
+				title: el => this.titleMoveChar(el, false),
+				propertyText: el => this.propertyMoveCharOrNoop(el, false),
+				propertyMultiInput: el => this.propertyMoveCharOrNoop(el, false),
+				propertyDate: el => this.propertyMoveCharOrNoop(el, false),
+				propertyDatetime: el => this.propertyMoveCharOrNoop(el, false),
+				propertyKey: el => this.propertyKeyMoveChar(el as HTMLInputElement, false),
+				propertyHeading: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
+				propertyRow: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
+				propertyAddButton: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
+				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
+				basesTableContainer: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
+				// Pure caret-index arithmetic (clamped to [0, el.value.length])
+				// -- unlike Home/End or cursor-up/down, char movement has no
+				// "which line" ambiguity: crossing a \n is just crossing one
+				// more index, exactly matching real Emacs Ctrl-F/B's own
+				// end-of-line-wraps-to-next-line behavior. Safe to reuse
+				// as-is for a genuinely multi-line <textarea>.
+				plainTextarea: el => this.propertyKeyMoveChar(el as HTMLTextAreaElement, false),
+				plainInput: el => this.propertyKeyMoveChar(el as HTMLInputElement, false),
+				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorLeft(editor); },
+			},
+			'cursor-right': {
+				preGuard: () => !this.suppressNativeArrowFallback,
+				title: el => this.titleMoveChar(el, true),
+				propertyText: el => this.propertyMoveCharOrNoop(el, true),
+				propertyMultiInput: el => this.propertyMoveCharOrNoop(el, true),
+				propertyDate: el => this.propertyMoveCharOrNoop(el, true),
+				propertyDatetime: el => this.propertyMoveCharOrNoop(el, true),
+				propertyKey: el => this.propertyKeyMoveChar(el as HTMLInputElement, true),
+				propertyHeading: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
+				propertyRow: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
+				propertyAddButton: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
+				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
+				basesTableContainer: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
+				// See cursor-left's own identical comment above.
+				plainTextarea: el => this.propertyKeyMoveChar(el as HTMLTextAreaElement, true),
+				plainInput: el => this.propertyKeyMoveChar(el as HTMLInputElement, true),
+				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorRight(editor); },
+			},
+			'cursor-top': {
+				editor: editor => { if (this.isComposing(editor)) return; this.jumpToBufferEdge(editor, false); },
+			},
+			'cursor-bottom': {
+				editor: editor => { if (this.isComposing(editor)) return; this.jumpToBufferEdge(editor, true); },
+			},
+			'word-right': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => this.titleMoveWord(el, true),
+				propertyText: el => this.propertyMoveWordOrEscapeToPill(el, true),
+				propertyMultiInput: el => this.propertyMoveWordOrEscapeToPill(el, true),
+				propertyKey: el => this.propertyKeyMoveWord(el as HTMLInputElement, true),
+				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
+				plainTextarea: el => this.propertyKeyMoveWord(el as HTMLTextAreaElement, true),
+				plainInput: el => this.propertyKeyMoveWord(el as HTMLInputElement, true),
+				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorWord(editor, true); },
+			},
+			'word-left': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => this.titleMoveWord(el, false),
+				propertyText: el => this.propertyMoveWordOrEscapeToPill(el, false),
+				propertyMultiInput: el => this.propertyMoveWordOrEscapeToPill(el, false),
+				propertyKey: el => this.propertyKeyMoveWord(el as HTMLInputElement, false),
+				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
+				plainTextarea: el => this.propertyKeyMoveWord(el as HTMLTextAreaElement, false),
+				plainInput: el => this.propertyKeyMoveWord(el as HTMLInputElement, false),
+				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorWord(editor, false); },
+			},
+			'select-all': {
+				editor: editor => { if (this.isComposing(editor)) return; this.selectAll(editor); },
+			},
+			'delete-char': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => this.titleDeleteChar(el),
+				propertyText: el => this.titleDeleteChar(el),
+				propertyMultiInput: el => this.titleDeleteChar(el),
+				propertyKey: el => this.propertyKeyDeleteChar(el as HTMLInputElement),
+				plainTextarea: el => this.propertyKeyDeleteChar(el as HTMLTextAreaElement),
+				plainInput: el => this.propertyKeyDeleteChar(el as HTMLInputElement),
+				editor: editor => { if (this.isComposing(editor)) return; this.deleteChar(editor); },
+			},
+			'transpose-chars': {
+				editor: editor => { if (this.isComposing(editor)) return; this.transposeChars(editor); },
+			},
+			'undo': {
+				title: el => this.titleUndo(el, false),
+				propertyText: el => this.titleUndo(el, false),
+				propertyMultiInput: el => this.titleUndo(el, false),
+				propertyKey: el => this.titleUndo(el, false),
+				editor: editor => {
+					if (this.isComposing(editor)) return;
+					this.markActive = false;
+					editor.undo();
+					this.collapseActiveSelectionToHead(editor);
+				},
+			},
+			'redo': {
+				title: el => this.titleUndo(el, true),
+				propertyText: el => this.titleUndo(el, true),
+				propertyMultiInput: el => this.titleUndo(el, true),
+				propertyKey: el => this.titleUndo(el, true),
+				editor: editor => {
+					if (this.isComposing(editor)) return;
+					this.markActive = false;
+					editor.redo();
+					this.collapseActiveSelectionToHead(editor);
+				},
+			},
+			'table-cell-left': {
+				editor: editor => { if (this.isComposing(editor)) return; this.markActive = false; if (editor.inTableCell) jumpAdjacentCell(editor, this, 'h'); },
+			},
+			'table-cell-right': {
+				editor: editor => { if (this.isComposing(editor)) return; this.markActive = false; if (editor.inTableCell) jumpAdjacentCell(editor, this, 'l'); },
+			},
+			'table-cell-down': {
+				editor: editor => { if (this.isComposing(editor)) return; this.markActive = false; if (editor.inTableCell) jumpAdjacentCell(editor, this, 'j'); },
+			},
+			'table-cell-up': {
+				editor: editor => { if (this.isComposing(editor)) return; this.markActive = false; if (editor.inTableCell) jumpAdjacentCell(editor, this, 'k'); },
+			},
+			'table-exit-down': {
+				editor: editor => {
+					if (this.isComposing(editor)) return;
+					this.markActive = false;
+					const inSourceTable = this.isSourceModeTableLine(editor.getLine(editor.getCursor().line));
+					if (editor.inTableCell || inSourceTable) exitTable(editor, this, true);
+				},
+			},
+			'table-exit-up': {
+				editor: editor => {
+					if (this.isComposing(editor)) return;
+					this.markActive = false;
+					const inSourceTable = this.isSourceModeTableLine(editor.getLine(editor.getCursor().line));
+					if (editor.inTableCell || inSourceTable) exitTable(editor, this, false);
+				},
+			},
+			'kill-region': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => this.titleKillRegion(el),
+				propertyText: el => this.titleKillRegion(el),
+				propertyMultiInput: el => this.titleKillRegion(el),
+				propertyKey: el => this.propertyKeyKillRegion(el as HTMLInputElement),
+				plainTextarea: el => this.propertyKeyKillRegion(el as HTMLTextAreaElement),
+				plainInput: el => this.propertyKeyKillRegion(el as HTMLInputElement),
+				editor: editor => { if (this.isComposing(editor)) return; this.killRegion(editor); },
+			},
+			'copy-region': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => this.titleCopyRegion(el),
+				propertyText: el => this.titleCopyRegion(el),
+				propertyMultiInput: el => this.titleCopyRegion(el),
+				propertyKey: el => this.propertyKeyCopyRegion(el as HTMLInputElement),
+				plainTextarea: el => this.propertyKeyCopyRegion(el as HTMLTextAreaElement),
+				plainInput: el => this.propertyKeyCopyRegion(el as HTMLInputElement),
+				editor: editor => { if (this.isComposing(editor)) return; this.copyRegion(editor); },
+			},
+			'kill-line': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => this.titleKillLine(el),
+				propertyText: el => this.titleKillLine(el),
+				propertyMultiInput: el => this.titleKillLine(el),
+				propertyKey: el => this.propertyKeyKillLine(el as HTMLInputElement),
+				// propertyKeyKillLine kills to the end of the VALUE, not the
+				// end of the current LINE -- identical for property NAME's
+				// own single-line value, but a genuinely multi-line
+				// <textarea> (e.g. Excalidraw's own text widget) would kill
+				// past following lines too, a real Emacs-semantics gap kept
+				// here deliberately rather than silently redesigned; needs
+				// its own line-aware rewrite if this surfaces as a problem.
+				plainTextarea: el => this.propertyKeyKillLine(el as HTMLTextAreaElement),
+				plainInput: el => this.propertyKeyKillLine(el as HTMLInputElement),
+				editor: editor => { if (this.isComposing(editor)) return; this.killLine(editor); },
+			},
+			'kill-word-left': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => this.titleKillWord(el, false),
+				propertyText: el => this.titleKillWord(el, false),
+				propertyMultiInput: el => this.titleKillWord(el, false),
+				propertyKey: el => this.propertyKeyKillWord(el as HTMLInputElement, false),
+				propertyMultiPill: el => this.propertyPillKillWord(el, false),
+				plainTextarea: el => this.propertyKeyKillWord(el as HTMLTextAreaElement, false),
+				plainInput: el => this.propertyKeyKillWord(el as HTMLInputElement, false),
+				editor: editor => { if (this.isComposing(editor)) return; this.killWord(editor, false); },
+			},
+			'kill-word-right': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => this.titleKillWord(el, true),
+				propertyText: el => this.titleKillWord(el, true),
+				propertyMultiInput: el => this.titleKillWord(el, true),
+				propertyKey: el => this.propertyKeyKillWord(el as HTMLInputElement, true),
+				propertyMultiPill: el => this.propertyPillKillWord(el, true),
+				plainTextarea: el => this.propertyKeyKillWord(el as HTMLTextAreaElement, true),
+				plainInput: el => this.propertyKeyKillWord(el as HTMLInputElement, true),
+				editor: editor => { if (this.isComposing(editor)) return; this.killWord(editor, true); },
+			},
+			'uppercase-word': {
+				editor: editor => { if (this.isComposing(editor)) return; this.transformWord(editor, s => s.toUpperCase()); },
+			},
+			'lowercase-word': {
+				editor: editor => { if (this.isComposing(editor)) return; this.transformWord(editor, s => s.toLowerCase()); },
+			},
+			'capitalize-word': {
+				editor: editor => { if (this.isComposing(editor)) return; this.transformWord(editor, s => universalCursorHotkeysPlugin.capitalizeText(s)); },
+			},
+			'yank': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => void this.titleYank(el),
+				propertyText: el => void this.titleYank(el),
+				propertyMultiInput: el => void this.titleYank(el),
+				propertyKey: el => void this.propertyKeyYank(el as HTMLInputElement),
+				propertyMultiPill: el => void this.propertyPillYank(el),
+				plainTextarea: el => void this.propertyKeyYank(el as HTMLTextAreaElement, false),
+				// Default stripNewlines=true -- a plain <input> is single-line,
+				// same reason propertyKey above doesn't pass false either.
+				plainInput: el => void this.propertyKeyYank(el as HTMLInputElement),
+				editor: editor => { if (this.isComposing(editor)) return; void this.yank(editor); },
+			},
+			// M-y: CM6 (body/table-cell), title, property-text/multiInput/key,
+			// and pill-continuation are all supported; plainTextarea/plainInput
+			// are NOT yet wired up here (yank-pop was built independently of
+			// the ② generalization, on develop, after feat/checkcallback-
+			// surface-matrix had already branched off) -- a known gap, not a
+			// regression introduced by this merge.
+			'yank-pop': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => this.titleYankPop(el),
+				propertyText: el => this.titleYankPop(el),
+				// A pill-yank's own commit always leaves focus on the
+				// composing input, never the new pill itself (confirmed live)
+				// -- route there instead of the generic titleYankPop whenever
+				// THIS input is the one a pill Yank-pop chain is still
+				// pending for.
+				propertyMultiInput: el => {
+					if (this.yankPopPillState?.input === el) this.propertyPillYankPop(el);
+					else this.titleYankPop(el);
+				},
+				propertyKey: el => this.propertyKeyYankPop(el as HTMLInputElement),
+				// A pill ITSELF is never the active element right after a
+				// pill-yank (see propertyMultiInput's own comment above) --
+				// nothing to continue here, unlike ANY_ITEM_SELECTION_NOOP's
+				// default claim-and-noop for a pill.
+				propertyMultiPill: false,
+				editor: editor => { if (this.isComposing(editor)) return; this.yankPop(editor); },
+			},
+			// basesTableContainer: false here only stops this plugin from
+			// corrupting the HOST note's body when a Bases table is
+			// embedded (`![[some.base]]`) and focus is on its cell-
+			// selection container -- it can't restore Bases' own native
+			// page-scroll, since a bare Page Up/Down bound to ANY command
+			// never becomes a DOM keydown event at all once registered
+			// (same confirmed-unfixable wall as bare Home/End above). See
+			// tests/E2E.md's "Bases native-shortcut collisions" section.
+			'page-down': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: true,
+				propertyText: true,
+				propertyMultiInput: true,
+				propertyKey: true,
+				basesTableContainer: false,
+				editor: editor => { if (this.isComposing(editor)) return; this.pageDown(editor); },
+			},
+			'page-up': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: true,
+				propertyText: true,
+				propertyMultiInput: true,
+				propertyKey: true,
+				basesTableContainer: false,
+				editor: editor => { if (this.isComposing(editor)) return; this.pageUp(editor); },
+			},
+			'recenter': {
+				propertyText: el => this.recenterPropertyPanel(el),
+				propertyMultiInput: el => this.recenterPropertyPanel(el),
+				propertyMultiPill: el => this.recenterPropertyPanel(el),
+				propertyKey: el => this.recenterPropertyPanel(el),
+				propertyCheckbox: el => this.recenterPropertyPanel(el),
+				propertyNumber: el => this.recenterPropertyPanel(el),
+				propertyDate: el => this.recenterPropertyPanel(el),
+				propertyDatetime: el => this.recenterPropertyPanel(el),
+				propertyRow: el => this.recenterPropertyPanel(el),
+				propertyHeading: el => this.recenterPropertyPanel(el),
+				propertyAddButton: el => this.recenterPropertyPanel(el),
+				basesTableContainer: el => this.recenterPropertyPanel(el),
+				editor: editor => { if (this.isComposing(editor)) return; this.recenter(editor); },
+			},
+			'recenter-top-bottom': {
+				propertyText: el => this.recenterTopBottomPropertyPanel(el),
+				propertyMultiInput: el => this.recenterTopBottomPropertyPanel(el),
+				propertyMultiPill: el => this.recenterTopBottomPropertyPanel(el),
+				propertyKey: el => this.recenterTopBottomPropertyPanel(el),
+				propertyCheckbox: el => this.recenterTopBottomPropertyPanel(el),
+				propertyNumber: el => this.recenterTopBottomPropertyPanel(el),
+				propertyDate: el => this.recenterTopBottomPropertyPanel(el),
+				propertyDatetime: el => this.recenterTopBottomPropertyPanel(el),
+				propertyRow: el => this.recenterTopBottomPropertyPanel(el),
+				propertyHeading: el => this.recenterTopBottomPropertyPanel(el),
+				propertyAddButton: el => this.recenterTopBottomPropertyPanel(el),
+				basesTableContainer: el => this.recenterTopBottomPropertyPanel(el),
+				editor: editor => { if (this.isComposing(editor)) return; this.recenterTopBottom(editor); },
+			},
+			'set-mark': {
+				...ANY_ITEM_SELECTION_NOOP,
+				title: el => this.titleSetMark(el),
+				propertyText: el => this.titleSetMark(el),
+				propertyMultiInput: el => this.titleSetMark(el),
+				propertyKey: el => this.propertyKeySetMark(el as HTMLInputElement),
+				plainTextarea: el => this.propertyKeySetMark(el as HTMLTextAreaElement),
+				plainInput: el => this.propertyKeySetMark(el as HTMLInputElement),
+				// Bases' cell-selection-mode Ctrl-Space ("select column") is
+				// NOT an Obsidian command at all -- a plain addEventListener
+				// ('keydown', ...) on .bases-table-container, gated on the
+				// REAL event's own defaultPrevented. Unlike the Properties
+				// row/heading/Add-button group above (where Ctrl-Space has
+				// no meaning), Bases DOES have a native action here -- but
+				// returning `false` does NOT actually let the real keydown
+				// reach it (re-confirmed 2026-11-29 against Obsidian 1.14.4
+				// AND 1.15.1's own HotkeyManager.executeCommand/onTrigger:
+				// checkCallback's true/false return during the real,
+				// non-checking dispatch is never read by any of this --
+				// once a baked hotkey matches, preventDefault() always
+				// fires regardless). This is CONFIRMED UNFIXABLE by a plain
+				// checkCallback cell, same architectural wall as bare
+				// Home/End and Page Up/Down above -- `false` is kept here
+				// only as "considered, not claimed" documentation, not
+				// because it changes dispatch behavior. See
+				// project_key_upgrades_qsa_delegation_architecture memory;
+				// basesSetMarkSelectColumn.e2e.ts's own 2 failures are this
+				// bug, not flakiness. Needs the (b') scope-push/strip-
+				// restore mechanism once that's built, not a code fix here.
+				basesTableContainer: false,
+				editor: editor => { if (this.isComposing(editor)) return; this.setMark(editor); },
+			},
+			// quitRefocus (focus the Bases container or the closest property
+			// row directly) replaces an earlier assumption that a synthetic
+			// Escape dispatch reaches each widget's own native exit --
+			// re-confirmed live this is wrong whenever that widget's own
+			// "previously used values" suggester is genuinely open (its own
+			// native Scope claims Escape first, same mechanism documented in
+			// project_checkcallback_property_suggester_ctrl_np_swallowed
+			// memory): focusing the row directly sidesteps the suggester's
+			// own Escape-staging entirely, confirmed live to both exit to
+			// item-selection mode AND cleanly close a still-open suggester.
+			'keyboard-quit': {
+				title: el => this.titleKeyboardQuit(el),
+				propertyText: quitTitleLikeThenRefocus,
+				propertyMultiInput: quitTitleLikeThenRefocus,
+				propertyMultiPill: quitTitleLikeThenRefocus,
+				propertyKey: el => { this.propertyKeyKeyboardQuit(el as HTMLInputElement); quitRefocus(el); },
+				// quitRefocus doesn't apply here -- that's Properties/Bases-
+				// panel chrome (focus the row/container "exited" into),
+				// meaningless for a generic <textarea> with no such panel
+				// structure around it. escapeRedispatch instead: a generic
+				// <textarea>'s own host widget (e.g. Excalidraw's text-edit
+				// mode) exits on a real Escape via its own JS listener, not
+				// a browser-native default action, and Escape is a distinct
+				// key from Ctrl-G so this doesn't self-collide -- same
+				// confirmed-working redispatch shape already used below for
+				// propertyHeading/propertyRow/propertyAddButton/
+				// basesTableContainer.
+				plainTextarea: el => { this.propertyKeyKeyboardQuit(el as HTMLTextAreaElement); escapeRedispatch(el); },
+				// Same reasoning as plainTextarea above -- a generic <input>
+				// (e.g. a modal's own search/prompt field) has no row to
+				// refocus into either, and its host's own Escape-close
+				// behavior is typically its own JS listener (e.g. Obsidian's
+				// Modal class), not a browser-native default action.
+				plainInput: el => { this.propertyKeyKeyboardQuit(el as HTMLInputElement); escapeRedispatch(el); },
+				propertyCheckbox: quitRefocus,
+				propertyNumber: quitRefocus,
+				propertyDate: quitRefocus,
+				propertyDatetime: quitRefocus,
+				propertyHeading: escapeRedispatch,
+				propertyRow: escapeRedispatch,
+				propertyAddButton: escapeRedispatch,
+				basesTableContainer: escapeRedispatch,
+				editor: editor => { if (this.isComposing(editor)) return; this.keyboardQuit(editor); },
+			},
+			'add-cursor-below': {
+				editor: editor => { if (this.isComposing(editor)) return; this.addCursorVertically(editor, true); },
+			},
+			'add-cursor-above': {
+				editor: editor => { if (this.isComposing(editor)) return; this.addCursorVertically(editor, false); },
+			},
+		};
+	}
+
 	async onload() {
 		await this.loadSettings();
 		this.vimSupport = new VimSupport(this);
+		this.commandSurfaceMatrix = this.buildCommandSurfaceMatrix();
 		this.addSettingTab(new UniversalCursorHotkeysSettingTab(this.app, this));
 
-		this.addCommand({
-			id: 'cursor-home',
-			name: 'HOME',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleMoveToLineBoundary(titleEl, false);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, false);
-						else this.titleMoveToLineBoundary(el, false);
-					}
-					return true;
-				}
-				if (el?.matches?.(BASES_TABLE_CONTAINER_SELECTOR)) {
-					// Confirmed live (same diagnostic technique as set-mark's
-					// own Ctrl-Space fix) plus a direct read of Obsidian's own
-					// app.js: Bases' cell-selection-mode bare Home/End ("jump
-					// to first/last column") is handled the same way Ctrl-Space
-					// is for an ordinary modifier-combo hotkey -- a plain
-					// `addEventListener('keydown', ...)` on
-					// `.bases-table-container` itself, gated on
-					// `event.defaultPrevented`. Returning false here is correct
-					// and sufficient for Ctrl-A/E (macOS-style keybindings):
-					// Bases never acts on that combo anyway (its own check is
-					// `!event.metaKey&&!event.ctrlKey`), so leaving it unhandled
-					// is identical in effect to the old claim-and-no-op.
-					//
-					// It does NOT help the bare Home/End case (only reachable
-					// here via a Key Upgrade, since the Hotkeys UI itself can't
-					// capture a bare Home/End) -- confirmed live via
-					// `executeObsidian` that the REAL physical keypress never
-					// becomes a DOM `keydown` event at all once bare Home/End is
-					// registered to ANY command (a document-level capturing
-					// listener saw nothing), and that actively redispatching a
-					// synthetic bare Home/End from here (mirroring
-					// propertyNativeArrowFallback) ALSO produces no observable
-					// event -- the exact same "once ANY command claims a hotkey
-					// Obsidian's Keymap consumes it unconditionally regardless
-					// of a recursive call's own return value" wall already
-					// documented on isBareArrowKeyUpgradeSelfBound above, just
-					// confirmed independently for Home/End. Unlike that
-					// Properties-row case, there's no manual equivalent to fall
-					// back to here (Bases' active-cell/column state is private,
-					// internal, grouping/virtualization-aware state this plugin
-					// has no access to) -- this is a confirmed, unfixable
-					// architectural limitation, not a gap left for later. See
-					// tests/E2E.md's "Bases native-shortcut collisions" section.
-					return false;
-				}
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.moveCursorHome(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'cursor-end',
-			name: 'END',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleMoveToLineBoundary(titleEl, true);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, true);
-						else this.titleMoveToLineBoundary(el, true);
-					}
-					return true;
-				}
-				if (el?.matches?.(BASES_TABLE_CONTAINER_SELECTOR)) {
-					// See cursor-home's own identical branch above for the
-					// confirmed root cause: returning false is correct and
-					// sufficient for Ctrl-A/E, but does NOT fix the bare-Home/
-					// End-via-Key-Upgrade case -- that's a confirmed, unfixable
-					// architectural wall (Obsidian's Keymap consumes a
-					// registered bare key before it ever becomes a DOM event,
-					// regardless of checkCallback's return value or any
-					// synthetic redispatch), not a gap left for later.
-					return false;
-				}
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.moveCursorEnd(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'cursor-up',
-			name: 'UP',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				if (this.suppressNativeArrowFallback) return false;
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleMoveLine(titleEl, false);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_CURSOR_LR_SELECTOR)) {
-					if (!checking) this.propertyMoveLineOrNoop(el, false);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_HEADING_SELECTOR)) {
-					if (!checking) this.propertyHeadingEscapeToTitle(el);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_ROW_SELECTOR) || el?.matches?.(PROPERTY_ADD_BUTTON_SELECTOR)) {
-					if (!checking) {
-						// A Key Upgrade can bind this exact bare key to this
-						// exact command (see isBareArrowKeyUpgradeSelfBound's
-						// own comment) -- dispatching it then would just
-						// re-intercept itself, never reaching Obsidian's own
-						// native row-navigation listener. Move focus directly
-						// instead, replicating what native would have done.
-						if (this.isBareArrowKeyUpgradeSelfBound('cursor-up')) this.propertyRowMoveUp(el);
-						else this.propertyNativeArrowFallback(el, 'ArrowUp');
-					}
-					return true;
-				}
-				if (el?.matches?.(BASES_TABLE_CONTAINER_SELECTOR)) {
-					if (!checking) {
-						// Confirmed live (same self-collision class as the
-						// Properties-row case above, and the bare-Home/End-vs-
-						// Bases wall documented in tests/E2E.md): a Key Upgrade
-						// binding this exact bare key to this exact command makes
-						// the dispatch below self-defeating -- it re-enters this
-						// checkCallback once (absorbed harmlessly by
-						// suppressNativeArrowFallback, confirmed NOT the ~32-level
-						// recursion the Properties case had before ITS fix) and
-						// never reaches Bases' own native row-navigation listener
-						// either way. Unlike Properties' rows, there is no manual
-						// replacement available here: Bases' active-cell state
-						// (`this.activeCell`/`this.selection`, confirmed via a
-						// direct app.js read) is private, grouping- and
-						// virtualization-aware internal state no public API
-						// exposes, and the one DOM-visible resync hook (a
-						// `focusin` listener that re-derives it from
-						// `getCellFromDom`) only fires when that state is
-						// currently null, not when stepping from an already-
-						// active cell to its neighbor -- so a bare `.focus()` on
-						// a guessed sibling row's cell would desync Bases' own
-						// overlay/selection rendering from its real internal
-						// position, and could silently target the wrong row
-						// entirely once the table is scrolled/virtualized. Skip
-						// the dispatch outright when self-bound instead of
-						// relying on the guard to silently absorb a doomed
-						// recursive call -- same net (no-op) outcome, no wasted
-						// re-entry. See tests/E2E.md's "Bases native-shortcut
-						// collisions" section for the full investigation.
-						if (!this.isBareArrowKeyUpgradeSelfBound('cursor-up')) this.propertyNativeArrowFallback(el, 'ArrowUp');
-					}
-					return true;
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.moveCursorUp(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'cursor-down',
-			name: 'DOWN',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				if (this.suppressNativeArrowFallback) return false;
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleMoveLineOrEscapeToBody(titleEl);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_CURSOR_LR_SELECTOR)) {
-					if (!checking) this.propertyMoveLineOrNoop(el, true);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_HEADING_SELECTOR)) {
-					if (!checking) this.propertyHeadingCtrlN(el);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_ADD_BUTTON_SELECTOR)) {
-					if (!checking) this.propertyAddButtonEscapeToBody(el);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_ROW_SELECTOR)) {
-					if (!checking) {
-						if (this.isBareArrowKeyUpgradeSelfBound('cursor-down')) this.propertyRowMoveDown(el);
-						else this.propertyNativeArrowFallback(el, 'ArrowDown');
-					}
-					return true;
-				}
-				if (el?.matches?.(BASES_TABLE_CONTAINER_SELECTOR)) {
-					if (!checking) {
-						// See cursor-up's own identical branch above for the
-						// confirmed root cause and why no manual fallback exists.
-						if (!this.isBareArrowKeyUpgradeSelfBound('cursor-down')) this.propertyNativeArrowFallback(el, 'ArrowDown');
-					}
-					return true;
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.moveCursorDown(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'cursor-left',
-			name: 'LEFT',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				if (this.suppressNativeArrowFallback) return false;
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleMoveChar(titleEl, false);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_CURSOR_LR_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyMoveChar(el as HTMLInputElement, false);
-						else this.propertyMoveCharOrNoop(el, false);
-					}
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_HEADING_SELECTOR) || el?.matches?.(PROPERTY_ROW_SELECTOR) || el?.matches?.(PROPERTY_ADD_BUTTON_SELECTOR) || el?.matches?.(PROPERTY_MULTISELECT_PILL_SELECTOR) || el?.matches?.(BASES_TABLE_CONTAINER_SELECTOR)) {
-					if (!checking) this.propertyNativeArrowFallback(el, 'ArrowLeft');
-					return true;
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.moveCursorLeft(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'cursor-right',
-			name: 'RIGHT',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				if (this.suppressNativeArrowFallback) return false;
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleMoveChar(titleEl, true);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_CURSOR_LR_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyMoveChar(el as HTMLInputElement, true);
-						else this.propertyMoveCharOrNoop(el, true);
-					}
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_HEADING_SELECTOR) || el?.matches?.(PROPERTY_ROW_SELECTOR) || el?.matches?.(PROPERTY_ADD_BUTTON_SELECTOR) || el?.matches?.(PROPERTY_MULTISELECT_PILL_SELECTOR) || el?.matches?.(BASES_TABLE_CONTAINER_SELECTOR)) {
-					if (!checking) this.propertyNativeArrowFallback(el, 'ArrowRight');
-					return true;
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.moveCursorRight(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'cursor-top',
-			name: 'TOP',
-			editorCallback: (editor: Editor, _: MarkdownView) => {
-				if (this.isComposing(editor)) return;
-				this.jumpToBufferEdge(editor, false)
-			}
-		});
-
-		this.addCommand({
-			id: 'cursor-bottom',
-			name: 'BOTTOM',
-			editorCallback: (editor: Editor, _: MarkdownView) => {
-				if (this.isComposing(editor)) return;
-				this.jumpToBufferEdge(editor, true)
-			}
-		});
-
-		this.addCommand({
-			id: 'word-right',
-			name: 'Word right',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleMoveWord(titleEl, true);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyMoveWord(el as HTMLInputElement, true);
-						else this.propertyMoveWordOrEscapeToPill(el, true);
-					}
-					return true;
-				}
-				// A committed pill has no "word" concept of its own to move
-				// within — confirmed live that native Option-Right on a
-				// focused pill moves to the NEXT pill, the exact same result
-				// cursor-right's own native-fallback dispatch already
-				// produces for plain Right on a pill, so word-granularity
-				// gets the identical treatment rather than the no-op every
-				// other PROPERTY_ANY_ITEM_SELECTION_SELECTOR target below
-				// gets. Checked ahead of that selector for this reason.
-				if (el?.matches?.(PROPERTY_MULTISELECT_PILL_SELECTOR)) {
-					if (!checking) this.propertyNativeArrowFallback(el, 'ArrowRight');
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.moveCursorWord(editor, true);
-			}
-		});
-
-		this.addCommand({
-			id: 'word-left',
-			name: 'Word left',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleMoveWord(titleEl, false);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyMoveWord(el as HTMLInputElement, false);
-						else this.propertyMoveWordOrEscapeToPill(el, false);
-					}
-					return true;
-				}
-				// See word-right's own identical branch above for the
-				// confirmed root cause and native-fallback rationale.
-				if (el?.matches?.(PROPERTY_MULTISELECT_PILL_SELECTOR)) {
-					if (!checking) this.propertyNativeArrowFallback(el, 'ArrowLeft');
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.moveCursorWord(editor, false);
-			}
-		});
-
-		this.addCommand({
-			id: "select-all",
-			name: "Select all",
-			editorCallback: (editor: Editor) => {
-				if (this.isComposing(editor)) return;
-				this.selectAll(editor);
-			},
-		});
-
-		this.addCommand({
-			id: 'delete-char',
-			name: 'Delete char',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleDeleteChar(titleEl);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyDeleteChar(el as HTMLInputElement);
-						else this.titleDeleteChar(el);
-					}
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.deleteChar(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'transpose-chars',
-			name: 'Transpose chars',
-			repeatable: true,
-			editorCallback: (editor: Editor) => {
-				if (this.isComposing(editor)) return;
-				this.transposeChars(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'undo',
-			name: 'Undo',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleUndo(titleEl, false);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) this.titleUndo(el, false);
-					return true;
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.markActive = false;
-				editor.undo();
-				this.collapseActiveSelectionToHead(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'redo',
-			name: 'Redo',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleUndo(titleEl, true);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) this.titleUndo(el, true);
-					return true;
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.markActive = false;
-				editor.redo();
-				this.collapseActiveSelectionToHead(editor);
-			}
-		});
+		// feat/checkcallback-surface-matrix: every command below dispatches
+		// through makeSurfaceCheckCallback, reading its own row from
+		// buildCommandSurfaceMatrix (declared above onload) instead of each
+		// one hand-writing its own title/property/Bases checkCallback
+		// branching -- see that method's own comment, and the matrix type
+		// definitions further up this file, for the full rationale and the
+		// per-cell "why" comments that used to live here inline.
+		this.addCommand({ id: 'cursor-home', name: 'HOME', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'cursor-home') });
+		this.addCommand({ id: 'cursor-end', name: 'END', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'cursor-end') });
+		this.addCommand({ id: 'cursor-up', name: 'UP', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'cursor-up') });
+		this.addCommand({ id: 'cursor-down', name: 'DOWN', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'cursor-down') });
+		this.addCommand({ id: 'cursor-left', name: 'LEFT', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'cursor-left') });
+		this.addCommand({ id: 'cursor-right', name: 'RIGHT', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'cursor-right') });
+		this.addCommand({ id: 'cursor-top', name: 'TOP',
+			checkCallback: makeSurfaceCheckCallback(this, 'cursor-top') });
+		this.addCommand({ id: 'cursor-bottom', name: 'BOTTOM',
+			checkCallback: makeSurfaceCheckCallback(this, 'cursor-bottom') });
+		this.addCommand({ id: 'word-right', name: 'Word right', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'word-right') });
+		this.addCommand({ id: 'word-left', name: 'Word left', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'word-left') });
+		this.addCommand({ id: "select-all", name: "Select all",
+			checkCallback: makeSurfaceCheckCallback(this, 'select-all') });
+		this.addCommand({ id: 'delete-char', name: 'Delete char', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'delete-char') });
+		this.addCommand({ id: 'transpose-chars', name: 'Transpose chars', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'transpose-chars') });
+		this.addCommand({ id: 'undo', name: 'Undo', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'undo') });
+		this.addCommand({ id: 'redo', name: 'Redo', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'redo') });
 
 		// Table navigation — shares its implementation with the Vim leader-key
 		// commands of the same name (tx/tX/th/tj/tk/tl, see table-navigation.ts)
@@ -951,617 +1133,60 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		// crossTableRowForCell are all defined below), so `this` is passed
 		// directly. No recommended hotkey, same as Redo above — these are
 		// opt-in via Settings → Hotkeys / the Quick setup assistant, not bound
-		// by default.
-		this.addCommand({
-			id: 'table-cell-left',
-			name: 'Move to cell left',
-			repeatable: true,
-			editorCallback: (editor: Editor) => {
-				if (this.isComposing(editor)) return;
-				// jumpAdjacentCell/exitTable (table-navigation.ts, all six
-				// commands below) dispatch via the plain Editor.setCursor
-				// API, not a tagged CM6 transaction this plugin's own
-				// generic native-collapse-clearing listener can recognize —
-				// confirmed live (fix/set-mark-clearing-gaps) that an active
-				// Set-mark selection survives these as a "zombie" armed mark
-				// that silently re-arms a new region on the next extend
-				// command. These are plain point-movement commands, not
-				// part of the Set-mark extend family, so they clear
-				// unconditionally here, matching every other non-extending
-				// movement in this plugin.
-				this.markActive = false;
-				if (editor.inTableCell) jumpAdjacentCell(editor, this, 'h');
-			}
-		});
+		// by default. Editor-only (no title/property/Bases meaning), so each
+		// row below only ever populates the `editor` cell.
+		this.addCommand({ id: 'table-cell-left', name: 'Move to cell left', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'table-cell-left') });
+		this.addCommand({ id: 'table-cell-right', name: 'Move to cell right', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'table-cell-right') });
+		this.addCommand({ id: 'table-cell-down', name: 'Move to cell below', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'table-cell-down') });
+		this.addCommand({ id: 'table-cell-up', name: 'Move to cell above', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'table-cell-up') });
+		this.addCommand({ id: 'table-exit-down', name: 'Exit table below', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'table-exit-down') });
+		this.addCommand({ id: 'table-exit-up', name: 'Exit table above', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'table-exit-up') });
 
-		this.addCommand({
-			id: 'table-cell-right',
-			name: 'Move to cell right',
-			repeatable: true,
-			editorCallback: (editor: Editor) => {
-				if (this.isComposing(editor)) return;
-				// See table-cell-left's own comment above.
-				this.markActive = false;
-				if (editor.inTableCell) jumpAdjacentCell(editor, this, 'l');
-			}
-		});
-
-		this.addCommand({
-			id: 'table-cell-down',
-			name: 'Move to cell below',
-			repeatable: true,
-			editorCallback: (editor: Editor) => {
-				if (this.isComposing(editor)) return;
-				// See table-cell-left's own comment above.
-				this.markActive = false;
-				if (editor.inTableCell) jumpAdjacentCell(editor, this, 'j');
-			}
-		});
-
-		this.addCommand({
-			id: 'table-cell-up',
-			name: 'Move to cell above',
-			repeatable: true,
-			editorCallback: (editor: Editor) => {
-				if (this.isComposing(editor)) return;
-				// See table-cell-left's own comment above.
-				this.markActive = false;
-				if (editor.inTableCell) jumpAdjacentCell(editor, this, 'k');
-			}
-		});
-
-		this.addCommand({
-			id: 'table-exit-down',
-			name: 'Exit table below',
-			repeatable: true,
-			editorCallback: (editor: Editor) => {
-				if (this.isComposing(editor)) return;
-				// See table-cell-left's own comment above.
-				this.markActive = false;
-				const inSourceTable = this.isSourceModeTableLine(editor.getLine(editor.getCursor().line));
-				if (editor.inTableCell || inSourceTable) exitTable(editor, this, true);
-			}
-		});
-
-		this.addCommand({
-			id: 'table-exit-up',
-			name: 'Exit table above',
-			repeatable: true,
-			editorCallback: (editor: Editor) => {
-				if (this.isComposing(editor)) return;
-				// See table-cell-left's own comment above.
-				this.markActive = false;
-				const inSourceTable = this.isSourceModeTableLine(editor.getLine(editor.getCursor().line));
-				if (editor.inTableCell || inSourceTable) exitTable(editor, this, false);
-			}
-		});
-
-		this.addCommand({
-			id: 'kill-region',
-			name: 'Kill region',
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleKillRegion(titleEl);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyKillRegion(el as HTMLInputElement);
-						else this.titleKillRegion(el);
-					}
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.killRegion(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'copy-region',
-			name: 'Copy region',
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleCopyRegion(titleEl);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyCopyRegion(el as HTMLInputElement);
-						else this.titleCopyRegion(el);
-					}
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.copyRegion(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'kill-line',
-			name: 'Kill line',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleKillLine(titleEl);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyKillLine(el as HTMLInputElement);
-						else this.titleKillLine(el);
-					}
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.killLine(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'kill-word-left',
-			name: 'Kill word left',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleKillWord(titleEl, false);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyKillWord(el as HTMLInputElement, false);
-						else this.titleKillWord(el, false);
-					}
-					return true;
-				}
-				// See propertyPillKillWord's own comment for the confirmed
-				// native behavior and round-trip rationale.
-				if (el?.matches?.(PROPERTY_MULTISELECT_PILL_SELECTOR)) {
-					if (!checking) this.propertyPillKillWord(el, false);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.killWord(editor, false);
-			}
-		});
-
-		this.addCommand({
-			id: 'kill-word-right',
-			name: 'Kill word right',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleKillWord(titleEl, true);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyKillWord(el as HTMLInputElement, true);
-						else this.titleKillWord(el, true);
-					}
-					return true;
-				}
-				// See propertyPillKillWord's own comment (kill-word-left's
-				// identical branch above) for the confirmed native
-				// behavior and round-trip rationale.
-				if (el?.matches?.(PROPERTY_MULTISELECT_PILL_SELECTOR)) {
-					if (!checking) this.propertyPillKillWord(el, true);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.killWord(editor, true);
-			}
-		});
-
-		this.addCommand({
-			id: 'uppercase-word',
-			name: 'Uppercase word',
-			repeatable: true,
-			editorCallback: (editor: Editor, _: MarkdownView) => {
-				if (this.isComposing(editor)) return;
-				this.transformWord(editor, s => s.toUpperCase());
-			}
-		});
-
-		this.addCommand({
-			id: 'lowercase-word',
-			name: 'Lowercase word',
-			repeatable: true,
-			editorCallback: (editor: Editor, _: MarkdownView) => {
-				if (this.isComposing(editor)) return;
-				this.transformWord(editor, s => s.toLowerCase());
-			}
-		});
-
-		this.addCommand({
-			id: 'capitalize-word',
-			name: 'Capitalize word',
-			repeatable: true,
-			editorCallback: (editor: Editor, _: MarkdownView) => {
-				if (this.isComposing(editor)) return;
-				this.transformWord(editor, s => universalCursorHotkeysPlugin.capitalizeText(s));
-			}
-		});
-
-		this.addCommand({
-			id: 'yank',
-			name: 'Yank',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) void this.titleYank(titleEl);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) void this.propertyKeyYank(el as HTMLInputElement);
-						else void this.titleYank(el);
-					}
-					return true;
-				}
-				// See propertyPillYank's own comment for the confirmed
-				// round-trip rationale and why this is scoped to the pill
-				// only, not the trailing composing input.
-				if (el?.matches?.(PROPERTY_MULTISELECT_PILL_SELECTOR)) {
-					if (!checking) void this.propertyPillYank(el);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				void this.yank(editor);
-			}
-		});
-
-		// M-y: CM6 (body/table-cell) only for now. Title/property return
-		// false (genuinely not yet supported) rather than true, unlike
-		// PROPERTY_ANY_ITEM_SELECTION_SELECTOR below (checkbox/date/etc,
-		// where Yank-pop has no meaning even once every surface is
-		// eventually covered) -- see project_upcoming_tasks memory.
-		this.addCommand({
-			id: 'yank-pop',
-			name: 'Yank-pop',
-			repeatable: true,
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleYankPop(titleEl);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyYankPop(el as HTMLInputElement);
-						// A pill-yank's own commit always leaves focus on the
-						// composing input, never the new pill itself
-						// (confirmed live) -- route there instead of the
-						// generic titleYankPop whenever THIS input is the
-						// one a pill Yank-pop chain is still pending for.
-						else if (this.yankPopPillState?.input === el) this.propertyPillYankPop(el);
-						else this.titleYankPop(el);
-					}
-					return true;
-				}
-				// A pill ITSELF is never the active element right after a
-				// pill-yank (see above) -- nothing to continue here.
-				if (el?.matches?.(PROPERTY_MULTISELECT_PILL_SELECTOR)) return false;
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.yankPop(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'page-down',
-			name: 'Page down',
-			repeatable: true,
-			// Converted from editorCallback (confirmed live, as part of the
-			// Bases-native-shortcut-collision investigation): an
-			// editorCallback command has no DOM-focus awareness of its own
-			// -- Obsidian's own built-in gating for it just checks "is there
-			// an active MarkdownView/editor right now," ignoring
-			// activeDocument.activeElement entirely. With a bare PageDown
-			// Key Upgrade bound, that meant this ran against the HOST
-			// note's own body editor whenever a Bases table was embedded in
-			// a note (`![[some.base]]`) and real focus was on the Bases
-			// cell-selection container -- the exact same class of bug
-			// Set-mark's own Ctrl-Space had, just via Obsidian's built-in
-			// editorCallback dispatch instead of this plugin's own
-			// checkCallback logic. Fixed the same way: an explicit
-			// BASES_TABLE_CONTAINER_SELECTOR branch ahead of the generic
-			// editor fallback.
-			//
-			// This does NOT restore Bases' own native page-scroll, though:
-			// confirmed live (document-level capturing keydown probe) that
-			// once a bare Page Up/Down is registered to ANY command via a
-			// Key Upgrade, the real physical keypress never becomes a DOM
-			// keydown event at all, in either the standalone-tab or
-			// embedded case -- the same architectural wall already
-			// confirmed unfixable for bare Home/End (see tests/E2E.md's
-			// "Bases native-shortcut collisions" section). Returning false
-			// here only stops this plugin from corrupting the host body;
-			// it can't make the event reach Bases' own listener, which
-			// never sees it either way.
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				// fix/page-updown-property-title-fallthrough: a second,
-				// previously-missed fallthrough gap found live while
-				// documenting Page up/down's own title/Properties/Bases
-				// coverage — this checkCallback only ever guarded
-				// BASES_TABLE_CONTAINER_SELECTOR (Bases' own cell-SELECTION
-				// mode), never the title or any Properties/Bases text-
-				// editing widget, so pressing Page up/down while actually
-				// typing in one of those silently moved the BODY's cursor
-				// by a page instead, with no visible sign anything
-				// happened. No "page" concept exists on any of these
-				// single-line widgets, so both claim-and-no-op, same
-				// convention as every other command in this category
-				// (see cursor-home's own checkCallback for the identical
-				// shape).
-				if (el?.closest?.(TITLE_SELECTOR) || el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) return true;
-				if (el?.matches?.(BASES_TABLE_CONTAINER_SELECTOR)) return false;
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) return true;
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.pageDown(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'page-up',
-			name: 'Page up',
-			repeatable: true,
-			// See page-down's own identical branch above for the confirmed
-			// root cause and why the Bases-native-paging gap itself remains
-			// unfixed.
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				if (el?.closest?.(TITLE_SELECTOR) || el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) return true;
-				if (el?.matches?.(BASES_TABLE_CONTAINER_SELECTOR)) return false;
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) return true;
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.pageUp(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'recenter',
-			name: 'Recenter',
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				// Broadened from Bases-only to the whole Properties panel
-				// (recenterPropertyPanel itself delegates to recenterBases
-				// when el is the Bases container) -- no meaningful native
-				// behavior to fall back to, so this is claimed-and-acted-on
-				// unconditionally rather than falling through anywhere.
-				if (el?.matches?.(PROPERTY_ANY_VALUE_WIDGET_SELECTOR) || el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					if (!checking) this.recenterPropertyPanel(el);
-					return true;
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.recenter(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'recenter-top-bottom',
-			name: 'Recenter top-bottom',
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				if (el?.matches?.(PROPERTY_ANY_VALUE_WIDGET_SELECTOR) || el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					if (!checking) this.recenterTopBottomPropertyPanel(el);
-					return true;
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.recenterTopBottom(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'set-mark',
-			name: 'Set mark',
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleSetMark(titleEl);
-					return true;
-				}
-				if (el?.matches?.(PROPERTY_TEXT_LIKE_EDIT_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeySetMark(el as HTMLInputElement);
-						else this.titleSetMark(el);
-					}
-					return true;
-				}
-				if (el?.matches?.(BASES_TABLE_CONTAINER_SELECTOR)) {
-					// Confirmed live (via a diagnostic E2E probe plus a direct
-					// read of Obsidian's own app.js): Bases' cell-selection-mode
-					// Ctrl-Space ("select column") is NOT an Obsidian command at
-					// all -- it's a plain `addEventListener('keydown', ...)` on
-					// `.bases-table-container` itself, gated on
-					// `a.key===' '&&a.ctrlKey` against the REAL keydown event,
-					// bailing out immediately if `a.defaultPrevented` is already
-					// true. Unlike Properties' row/heading/Add-button (grouped
-					// with this selector in PROPERTY_ANY_ITEM_SELECTION_SELECTOR
-					// below, where Ctrl-Space genuinely has no meaning), Bases
-					// DOES have a native action here -- so this plugin must
-					// return false and let the real keydown event reach that
-					// listener uninterrupted, not claim-and-no-op like the
-					// Properties targets. Confirmed this happened identically
-					// whether the Bases table was its own standalone tab or
-					// embedded in a note (`![[some.base]]`): both cases hit this
-					// same checkCallback purely off activeElement, with no
-					// relation to whether a MarkdownView/editor happens to also
-					// exist underneath.
-					return false;
-				}
-				if (el?.matches?.(PROPERTY_ANY_ITEM_SELECTION_SELECTOR)) {
-					return true; // no meaning here; claim the key and do nothing
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.setMark(editor);
-			}
-		});
-
-		this.addCommand({
-			id: 'keyboard-quit',
-			name: 'Deselect',
-			checkCallback: (checking: boolean) => {
-				const el = activeDocument.activeElement as HTMLElement | null;
-				const titleEl = el?.closest?.(TITLE_SELECTOR) as HTMLElement | null;
-				if (titleEl) {
-					if (!checking) this.titleKeyboardQuit(titleEl);
-					return true;
-				}
-				// Broader than Ctrl-PNBF's own scope (also reaches
-				// checkbox/date/datetime/the multiselect pill) — the
-				// exit mechanism itself works identically for every
-				// value-widget type. titleKeyboardQuit (via its own
-				// clear-mark/collapse) is skipped for checkbox/date/
-				// datetime: no mark/Selection concept to clear there at
-				// all.
-				if (el?.matches?.(PROPERTY_ANY_VALUE_WIDGET_SELECTOR)) {
-					if (!checking) {
-						if (el.matches(PROPERTY_KEY_EDIT_SELECTOR)) this.propertyKeyKeyboardQuit(el as HTMLInputElement);
-						else if (!el.matches(PROPERTY_SIMPLE_EXIT_ONLY_SELECTOR)) this.titleKeyboardQuit(el);
-						// A Bases cell's own edit-mode exit is driven by
-						// Obsidian's native Keymap/Scope handling, confirmed
-						// live to require a genuinely trusted keyboard event
-						// -- a synthetic re-dispatch (with or without
-						// code/keyCode set) never reaches it, even from a
-						// clean state. Focusing .bases-table-container
-						// directly reproduces the same end state instead
-						// (confirmed live: the internal active-cell marker
-						// survives, Enter afterward re-enters the same
-						// cell).
-						//
-						// The Properties panel's own (non-Bases) value
-						// widgets were ASSUMED to reach their native exit
-						// via a synthetic Escape dispatch, same as the
-						// comment used to claim -- re-confirmed live this
-						// is wrong whenever the widget's own "previously
-						// used values" suggester is genuinely open (its
-						// own native Scope claims Escape first, same
-						// mechanism documented in
-						// project_checkcallback_property_suggester_ctrl_np_swallowed):
-						// both a synthetic dispatch AND a real trusted
-						// Escape only dismiss the suggester, never exit
-						// the widget. Focusing the row directly sidesteps
-						// the suggester's own Escape-staging entirely --
-						// confirmed live it both exits to item-selection
-						// mode AND cleanly closes a still-open suggester,
-						// with no dependency on whether one happens to be
-						// open. Same fix shape as the Bases case above,
-						// now applied uniformly instead of split by
-						// container type.
-						const basesContainer = el.closest<HTMLElement>(BASES_TABLE_CONTAINER_SELECTOR);
-						if (basesContainer) basesContainer.focus();
-						else el.closest<HTMLElement>(PROPERTY_ROW_SELECTOR)?.focus();
-					}
-					return true;
-				}
-				// Item-selection row/heading/Add-button and a Bases
-				// table's own cell-selection container only ever respond
-				// to a REAL physical Escape — same translation
-				// propertyNativeArrowFallback already does for Ctrl-N/P/B/F.
-				if (el?.matches?.(PROPERTY_HEADING_SELECTOR) || el?.matches?.(PROPERTY_ROW_SELECTOR) || el?.matches?.(PROPERTY_ADD_BUTTON_SELECTOR) || el?.matches?.(BASES_TABLE_CONTAINER_SELECTOR)) {
-					if (!checking) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-					return true;
-				}
-				const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
-				if (!editor) return false;
-				if (checking) return true;
-				if (this.isComposing(editor)) return;
-				this.keyboardQuit(editor);
-			}
-		});
+		this.addCommand({ id: 'kill-region', name: 'Kill region',
+			checkCallback: makeSurfaceCheckCallback(this, 'kill-region') });
+		this.addCommand({ id: 'copy-region', name: 'Copy region',
+			checkCallback: makeSurfaceCheckCallback(this, 'copy-region') });
+		this.addCommand({ id: 'kill-line', name: 'Kill line', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'kill-line') });
+		this.addCommand({ id: 'kill-word-left', name: 'Kill word left', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'kill-word-left') });
+		this.addCommand({ id: 'kill-word-right', name: 'Kill word right', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'kill-word-right') });
+		this.addCommand({ id: 'uppercase-word', name: 'Uppercase word', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'uppercase-word') });
+		this.addCommand({ id: 'lowercase-word', name: 'Lowercase word', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'lowercase-word') });
+		this.addCommand({ id: 'capitalize-word', name: 'Capitalize word', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'capitalize-word') });
+		this.addCommand({ id: 'yank', name: 'Yank', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'yank') });
+		this.addCommand({ id: 'yank-pop', name: 'Yank-pop', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'yank-pop') });
+		this.addCommand({ id: 'page-down', name: 'Page down', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'page-down') });
+		this.addCommand({ id: 'page-up', name: 'Page up', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'page-up') });
+		this.addCommand({ id: 'recenter', name: 'Recenter',
+			checkCallback: makeSurfaceCheckCallback(this, 'recenter') });
+		this.addCommand({ id: 'recenter-top-bottom', name: 'Recenter top-bottom',
+			checkCallback: makeSurfaceCheckCallback(this, 'recenter-top-bottom') });
+		this.addCommand({ id: 'set-mark', name: 'Set mark',
+			checkCallback: makeSurfaceCheckCallback(this, 'set-mark') });
+		this.addCommand({ id: 'keyboard-quit', name: 'Deselect',
+			checkCallback: makeSurfaceCheckCallback(this, 'keyboard-quit') });
 
 		// No recommended hotkey yet — undecided (candidates: Option-↓/↑ on
 		// macOS, Alt-↓/↑ on Windows). Opt-in via Settings → Hotkeys for now.
-		this.addCommand({
-			id: 'add-cursor-below',
-			name: 'Add cursor below',
-			repeatable: true,
-			editorCallback: (editor: Editor) => {
-				if (this.isComposing(editor)) return;
-				this.addCursorVertically(editor, true);
-			}
-		});
-
-		this.addCommand({
-			id: 'add-cursor-above',
-			name: 'Add cursor above',
-			repeatable: true,
-			editorCallback: (editor: Editor) => {
-				if (this.isComposing(editor)) return;
-				this.addCursorVertically(editor, false);
-			}
-		});
+		this.addCommand({ id: 'add-cursor-below', name: 'Add cursor below', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'add-cursor-below') });
+		this.addCommand({ id: 'add-cursor-above', name: 'Add cursor above', repeatable: true,
+			checkCallback: makeSurfaceCheckCallback(this, 'add-cursor-above') });
 
 		this.registerEditorExtension(
 			EditorView.updateListener.of((update) => {
@@ -1754,6 +1379,22 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		this.registerDomEvent(doc, 'mousedown', (e: MouseEvent) => {
 			this.isKillChaining = false;
 			this._recenterStep = 0;
+			// Unconditional clear, same rationale as the Escape/Backspace/
+			// Delete keydown listener below: a plain click away from
+			// wherever Set-mark was armed is an intervening action none of
+			// this plugin's own commands ever see, so nothing else clears
+			// it. Confirmed as a real gap via Excalidraw's own text-edit
+			// widget (clicking elsewhere on the canvas to exit edit mode,
+			// with no Escape press, left markActive stuck true) — that
+			// widget isn't covered by maybeAutoArmNativeMark's own
+			// selectors below, and clicking its canvas isn't a leaf change
+			// or a CM6 transaction either, so none of markActive's other
+			// clearing paths fire. Safe even for a drag-to-select inside a
+			// widget maybeAutoArmNativeMark DOES recognize: its own mouseup
+			// handler below unconditionally recomputes markActive from the
+			// resulting selection whenever _isPointerDown is true,
+			// overwriting whatever this sets here.
+			this.markActive = false;
 			// feat/native-widget-shift-arrow-auto-arm: stands in for CM6's
 			// own 'select.pointer' transaction tag, consulted below by
 			// maybeAutoArmNativeMark. isTrusted-gated — see
@@ -2874,19 +2515,24 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// doesn't apply to its internal text at all. Works through the
 	// input's own selectionStart/End/Direction triple instead, which
 	// plays the same anchor/focus role a native Selection's anchor/focus
-	// does for the contenteditable case.
-	private propertyKeyCaret(el: HTMLInputElement): number {
+	// does for the contenteditable case. Signatures below accept
+	// TextEditableElement (not just HTMLInputElement) since
+	// HTMLTextAreaElement exposes the exact same selectionStart/End/
+	// Direction/value/setSelectionRange surface -- this is also what the
+	// generic `plainTextarea` matrix surface reuses for any plain
+	// <textarea> (e.g. Excalidraw's own text-editing widget).
+	private propertyKeyCaret(el: TextEditableElement): number {
 		return el.selectionDirection === 'backward' ? (el.selectionStart ?? 0) : (el.selectionEnd ?? 0);
 	}
 
-	private propertyKeyAnchor(el: HTMLInputElement): number {
+	private propertyKeyAnchor(el: TextEditableElement): number {
 		return el.selectionDirection === 'backward' ? (el.selectionEnd ?? 0) : (el.selectionStart ?? 0);
 	}
 
 	// Mirrors Selection.modify's own 'move' vs 'extend' branch: mark
 	// inactive fully collapses to target; mark active grows from the
 	// existing anchor instead.
-	private propertyKeySelect(el: HTMLInputElement, target: number) {
+	private propertyKeySelect(el: TextEditableElement, target: number) {
 		if (!this.markActive) {
 			el.setSelectionRange(target, target);
 			return;
@@ -2897,9 +2543,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		el.setSelectionRange(start, end, target >= anchor ? 'forward' : 'backward');
 	}
 
-	private propertyKeyMoveChar(el: HTMLInputElement, forward: boolean) {
+	private propertyKeyMoveChar(el: TextEditableElement, forward: boolean) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null; // horizontal-intent move, not a vertical-goal continuation
 		const caret = this.propertyKeyCaret(el);
 		const target = forward ? Math.min(caret + 1, el.value.length) : Math.max(caret - 1, 0);
 		this.propertyKeySelect(el, target);
@@ -2908,7 +2555,66 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private propertyKeyMoveToLineBoundary(el: HTMLInputElement, forward: boolean) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null; // horizontal-intent move, not a vertical-goal continuation
 		this.propertyKeySelect(el, forward ? el.value.length : 0);
+	}
+
+	// Multi-line counterpart of propertyKeyMoveToLineBoundary above, for
+	// a plainTextarea's own LOGICAL (\n-delimited) lines -- jumping to
+	// the whole value's start/end like the single-line version above
+	// would be wrong for a <textarea> with more than one line. Visual-
+	// line-wrap-awareness (matching real Home/End inside a <textarea>
+	// exactly) is intentionally NOT attempted here: that needs a hidden
+	// mirror-div pixel-measurement technique (no Selection API/
+	// getClientRects() inside a <textarea> to measure with, unlike
+	// titleMoveToLineBoundary's contenteditable equivalent), deferred
+	// until there's a real need for it.
+	private plainTextareaLineBounds(value: string, offset: number): { start: number; end: number } {
+		const start = value.lastIndexOf('\n', offset - 1) + 1; // 0 if no earlier \n
+		const nextNewline = value.indexOf('\n', offset);
+		const end = nextNewline === -1 ? value.length : nextNewline;
+		return { start, end };
+	}
+
+	private plainTextareaMoveToLineBoundary(el: HTMLTextAreaElement, forward: boolean) {
+		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null; // horizontal-intent move, not a vertical-goal continuation
+		const { start, end } = this.plainTextareaLineBounds(el.value, this.propertyKeyCaret(el));
+		this.propertyKeySelect(el, forward ? end : start);
+	}
+
+	// Ctrl-P/N inside a plainTextarea: same logical-line restriction as
+	// plainTextareaMoveToLineBoundary above. plainTextareaGoalColumn is
+	// a plain character-offset-within-line (not a pixel X), persisted
+	// across a consecutive Ctrl-P/N run the same way titleGoalX is, so
+	// crossing a short line in the middle of a run doesn't lose the
+	// original column. A no-op at the first/last line, matching
+	// ANY_ITEM_SELECTION_NOOP's "claim and no-op" convention elsewhere
+	// for a target with nowhere further to go.
+	private plainTextareaMoveLine(el: HTMLTextAreaElement, forward: boolean) {
+		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.isKillChaining = false;
+		const value = el.value;
+		const caret = this.propertyKeyCaret(el);
+		const current = this.plainTextareaLineBounds(value, caret);
+		const column = this.plainTextareaGoalColumn ?? (caret - current.start);
+
+		let targetStart: number, targetEnd: number;
+		if (forward) {
+			if (current.end >= value.length) { this.plainTextareaGoalColumn = null; return; } // already the last line
+			targetStart = current.end + 1;
+			const nextNewline = value.indexOf('\n', targetStart);
+			targetEnd = nextNewline === -1 ? value.length : nextNewline;
+		} else {
+			if (current.start === 0) { this.plainTextareaGoalColumn = null; return; } // already the first line
+			targetEnd = current.start - 1; // the \n just before this line
+			targetStart = value.lastIndexOf('\n', targetEnd - 1) + 1;
+		}
+
+		const target = targetStart + Math.min(column, targetEnd - targetStart);
+		this.propertyKeySelect(el, target);
+		this.plainTextareaGoalColumn = column; // persist across a consecutive run
 	}
 
 	// Alt-B/Alt-F: reuses findWordSpanOnLine (word-segmentation.ts) — the
@@ -2916,9 +2622,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// input's .value string — rather than titleMoveWord's native
 	// Selection.modify('word', ...), which has no equivalent for a plain
 	// <input>'s internal text. No-ops at the value's own start/end.
-	private propertyKeyMoveWord(el: HTMLInputElement, forward: boolean) {
+	private propertyKeyMoveWord(el: TextEditableElement, forward: boolean) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null; // horizontal-intent move, not a vertical-goal continuation
 		const caret = this.propertyKeyCaret(el);
 		const span = findWordSpanOnLine(el.value, caret, forward);
 		const target = span ? (forward ? span.to : span.from) : caret;
@@ -2927,8 +2634,9 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 
 	// Ctrl-Space: arms markActive and collapses to the current caret —
 	// the input-selection equivalent of titleSetMark.
-	private propertyKeySetMark(el: HTMLInputElement) {
+	private propertyKeySetMark(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.plainTextareaGoalColumn = null; // arming the mark is not a vertical-goal continuation
 		const caret = this.propertyKeyCaret(el);
 		this.markActive = true;
 		el.setSelectionRange(caret, caret);
@@ -2938,8 +2646,9 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// input-selection equivalent of titleKeyboardQuit. Does NOT touch
 	// focus itself; the native Escape dispatch at the call site handles
 	// the actual exit to item-selection mode.
-	private propertyKeyKeyboardQuit(el: HTMLInputElement) {
+	private propertyKeyKeyboardQuit(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.plainTextareaGoalColumn = null;
 		const caret = this.propertyKeyCaret(el);
 		this.markActive = false;
 		el.setSelectionRange(caret, caret);
@@ -2948,9 +2657,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// Ctrl-K: kills from caret to the end of the value, ignoring any
 	// active region — same "always from point" convention as
 	// titleKillLine.
-	private propertyKeyKillLine(el: HTMLInputElement) {
+	private propertyKeyKillLine(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
+		this.plainTextareaGoalColumn = null;
 		const caret = this.propertyKeyCaret(el);
 		const doc = el.ownerDocument;
 		if (caret >= el.value.length) { el.setSelectionRange(caret, caret); return; } // already at the end
@@ -2965,9 +2675,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// Alt-Backspace/Alt-D: kills one word left/right from the caret,
 	// discarding any active region first. prepend = !forward matches
 	// titleKillWord's own buffer-order convention for consecutive kills.
-	private propertyKeyKillWord(el: HTMLInputElement, forward: boolean) {
+	private propertyKeyKillWord(el: TextEditableElement, forward: boolean) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
+		this.plainTextareaGoalColumn = null;
 		const doc = el.ownerDocument;
 		const caret = this.propertyKeyCaret(el);
 		const span = findWordSpanOnLine(el.value, caret, forward);
@@ -2985,9 +2696,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// entirely (matches titleDeleteChar). If a non-empty selection
 	// already exists, deletes exactly that; if collapsed, extends one
 	// character forward first, then deletes.
-	private propertyKeyDeleteChar(el: HTMLInputElement) {
+	private propertyKeyDeleteChar(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
+		this.plainTextareaGoalColumn = null;
 		const doc = el.ownerDocument;
 		if (el.selectionStart === el.selectionEnd) {
 			const caret = el.selectionStart ?? 0;
@@ -2999,12 +2711,13 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 
 	// Alt-W (Copy region): copies the active selection without mutating
 	// the value, same as titleCopyRegion.
-	private propertyKeyCopyRegion(el: HTMLInputElement) {
+	private propertyKeyCopyRegion(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		if (el.selectionStart === el.selectionEnd) return; // nothing selected
 		const text = el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0);
 		this.markActive = false;
 		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null;
 		const caret = this.propertyKeyCaret(el);
 		el.setSelectionRange(caret, caret);
 		this.updateKillCache(text);
@@ -3014,7 +2727,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// Ctrl-W (Kill region): same as titleKillRegion, operating on the
 	// input's own active selectionStart/End rather than a native
 	// Selection.
-	private propertyKeyKillRegion(el: HTMLInputElement) {
+	private propertyKeyKillRegion(el: TextEditableElement) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		if (el.selectionStart === el.selectionEnd) return; // nothing selected
 		const doc = el.ownerDocument;
@@ -3022,6 +2735,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		execCommandCompat(doc, 'delete');
 		this.markActive = false;
 		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null;
 		this.updateKillCache(text);
 		navigator.clipboard.writeText(this.killCache).catch(() => {});
 	}
@@ -3029,11 +2743,15 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// Ctrl-Y (Yank): reads the OS clipboard (falling back to the
 	// kill-ring if that throws, same as titleYank), replacing any active
 	// selection. Strips embedded newlines for the same reason titleYank
-	// does.
-	private async propertyKeyYank(el: HTMLInputElement) {
+	// does -- the property NAME input (and title) are genuinely single-
+	// line, so an embedded newline would only corrupt the value; a plain
+	// <textarea> can legitimately hold multiple lines, so its own
+	// `plainTextarea` cell below passes stripNewlines=false instead.
+	private async propertyKeyYank(el: TextEditableElement, stripNewlines = true) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
 		this.isKillChaining = false;
+		this.plainTextareaGoalColumn = null;
 		let raw: string;
 		try {
 			raw = await navigator.clipboard.readText();
@@ -3041,7 +2759,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			raw = this.killCache;
 		}
 		if (!raw) return;
-		const text = raw.replace(/\n/g, '');
+		const text = stripNewlines ? raw.replace(/\n/g, '') : raw;
 		if (!text) return;
 		execCommandCompat(el.ownerDocument, 'insertText', text);
 		this.yankPopDomState = this.captureYankPopDomState(el, 0);

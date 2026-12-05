@@ -4702,6 +4702,254 @@ all still pass unaffected (none of their post-undo states had an
 active selection to begin with, so the added collapse call is a no-op
 for them).
 
+## 2026-11-29: correction — `basesSetMarkSelectColumn.e2e.ts`'s 2 failures are NOT flaky
+
+Every "pre-existing flaky specs" list earlier in this file that
+includes `basesSetMarkSelectColumn.e2e.ts` (1)/(2) is **wrong about
+that one entry**: it is a confirmed, deterministic, root-caused bug,
+not flakiness. Re-verified directly against Obsidian's own extracted
+`app.js` across both 1.14.4 and 1.15.1:
+`HotkeyManager.executeCommand`/`onTrigger` always return `true`/`false`
+respectively (hence `preventDefault()` always fires) once any baked
+hotkey matches the pressed combo — `checkCallback`'s own true/false
+return during the real (non-checking) dispatch is never consulted at
+all. `set-mark`'s `basesTableContainer: false` cell (and this test's
+own original header comment, now corrected) were built on the wrong
+assumption that returning `false` lets the real keydown reach Bases'
+native Ctrl-Space listener — it doesn't; `false` has zero effect on
+key delivery versus `true`-and-no-op, same confirmed-unfixable wall as
+bare Home/End and Page Up/Down vs. Bases elsewhere in this suite.
+`propertyCtrlG.e2e.ts`(7) and `propertyNameEdit.e2e.ts`(2)/(12) were
+spot-checked and do NOT appear to share this cause (test (7)
+deliberately binds nothing to Escape at all) — left as still
+unexplained/flaky, not re-diagnosed. See the
+`project_key_upgrades_qsa_delegation_architecture` memory for the full
+investigation and the (b') scope-push/strip-restore plan this now
+needs; no code fix lands here until that mechanism exists.
+
+## 2026-11-30: Set-mark stuck armed after a mouse-click exit from Excalidraw's text-edit widget
+
+User-reported: inside Excalidraw's own `<textarea>` (now reachable via
+the `plainTextarea` surface), arming Set-mark (Ctrl-Space) then exiting
+edit mode with a plain mouse click elsewhere on the canvas (no Escape
+press) left `markActive` stuck `true`. Confirmed live via a throwaway
+diagnostic before fixing: a real Escape press correctly cleared it
+(already worked), but a canvas click did not.
+
+Root cause: `markActive` only had 4 clearing paths —
+`active-leaf-change` (leaf granularity, too coarse for a focus change
+within the SAME leaf), CM6's own `updateListener` (only fires for a
+real CM6 transaction), a passive `keydown` listener for
+Escape/Backspace/Delete, and this plugin's own command handlers. None
+of these fire for a plain mouse click moving focus from Excalidraw's
+textarea back to its canvas `<div>`: not a leaf change, not a CM6
+transaction, not a keydown, and `maybeAutoArmNativeMark`'s own
+mouseup-time check only touches `markActive` for elements matching its
+`PROPERTY_KEY_EDIT_SELECTOR`/`NATIVE_SELECTION_EXTEND_TARGET_SELECTOR`
+sets, which don't include Excalidraw's own elements.
+
+Fix: clear `markActive` unconditionally in the existing global
+`mousedown` listener, alongside the `isKillChaining`/`_recenterStep`
+resets already there — same "intervening action" precedent already
+used for Backspace/Delete. Confirmed safe for the drag-to-select auto-
+arm case (`maybeAutoArmNativeMark`'s own `mouseup` handler
+unconditionally recomputes `markActive` from the resulting selection
+whenever `_isPointerDown` is true, overwriting whatever this sets at
+`mousedown`).
+
+✅ `excalidrawSetMarkMouseExit.e2e.ts` (new, this fix): (1) a real
+Escape exiting the textarea clears `markActive` (control case, already
+worked pre-fix); (2) clicking elsewhere on the canvas with no Escape
+also clears it (red pre-fix, green post-fix). Both confirmed via a
+standalone `wdio run` invocation with `obsidian-excalidraw-plugin`
+temporarily added to `plugins` — see the infra note below for why this
+file stays OUT of the bundled specs array.
+
+**Infra finding, not this fix's own bug — re-confirms an already-known
+gotcha:** permanently adding `obsidian-excalidraw-plugin` to this
+suite's shared `plugins` list (so every spec in the bundled array gets
+it installed, not just this one file) broke 12 OTHERWISE-PASSING tests
+across `multicellCaseConversion.e2e.ts`/
+`multicellSelectionArrowClear.e2e.ts`/`setMarkEscapeKeydown.e2e.ts`/
+`killChainSplitPaneEcho.e2e.ts` — confirmed via a rigorous A/B (same 12
+failures reproduced identically with this fix both present AND
+removed; same 12 tests ALL passed again once Excalidraw was taken back
+out of `plugins`, fix still in place). This is the exact same root
+cause already documented in the `project_e2e_test_infra` memory's
+"2026-11-28, Excalidraw added to the vault" entry: Excalidraw can
+auto-open its own modal on PLUGIN LOAD (gated on a setting that never
+matches a fresh vault copy), which stays open for the whole suite and
+focus-traps/blocks real pointer clicks for every OTHER spec underneath
+it unless dismissed globally in a `before` hook — the multi-cell
+mouse-drag failures here match that memory's own symptom list exactly.
+This branch's `wdio.conf.mts` has no such `before` hook yet. Resolution
+for now: `wdio.conf.mts`'s `plugins`/`specs` stay exactly as committed
+(no Excalidraw); this one spec is run on its own via a standalone
+invocation when Excalidraw coverage needs re-verifying, e.g.:
+`npx wdio run ./tests/e2e/wdio.conf.mts --spec ./tests/e2e/specs/excalidrawSetMarkMouseExit.e2e.ts`
+after temporarily adding `{ id: "obsidian-excalidraw-plugin", version: "2.29.4" }`
+to that one line. Revisit bundling it for real once 0.14.0's own
+Excalidraw-dependent work (native-key-fallback) needs broader automated
+coverage — likely wants its own separate `wdio.conf` rather than
+sharing this one's `plugins` list.
+
+Full E2E suite (clean `wdio.conf.mts`, no Excalidraw): 303 passing, 5
+failing — exactly the baseline 5 pre-existing flaky specs tracked
+above, confirming this fix introduces no regressions.
+
+## 2026-11-30: Ctrl-G (keyboard-quit) inside a plainTextarea never actually exited the widget
+
+User-reported, same session as the fix above: inside Excalidraw's
+text-edit `<textarea>`, Ctrl-G cleared `markActive`/collapsed the
+caret (`propertyKeyKeyboardQuit`'s own job) but never exited edit
+mode. Root cause: the `plainTextarea` matrix cell for `keyboard-quit`
+called only `propertyKeyKeyboardQuit`, with no `quitRefocus` (there's
+no Properties/Bases row to refocus into for a generic `<textarea>`)
+and nothing standing in for it — the comment at the cell explained why
+`quitRefocus` didn't apply but never substituted an actual exit path.
+
+Fix: added an `escapeRedispatch` call alongside
+`propertyKeyKeyboardQuit` for this cell — the same confirmed-working
+synthetic-Escape redispatch already used for
+`propertyHeading`/`propertyRow`/`propertyAddButton`/
+`basesTableContainer`. Safe because Excalidraw's own text-edit exit
+reacts to a real Escape via its own JS listener (not a browser-native
+default action — this is the exact axis-1-JS-driven case established
+in the `project_key_upgrades_qsa_delegation_architecture` memory), and
+Escape is a distinct key from Ctrl-G so there's no self-collision.
+
+✅ `excalidrawSetMarkMouseExit.e2e.ts` test (3) (added to the same
+file as the mousedown fix above, renamed its describe block to cover
+both): Ctrl-G now exits the textarea, confirmed red pre-fix / green
+post-fix, verified via a standalone `wdio run` invocation (same
+reason as above — Excalidraw stays out of the bundled `plugins`/specs
+array).
+
+Full E2E suite (clean `wdio.conf.mts`): 302 passing, 6 failing — the
+baseline 5 plus `undoInCellVLStale.e2e.ts`, already documented
+multiple times elsewhere in this file as pre-existing cross-spec
+flakiness (this fix never touches table/cell undo logic at all). A
+separate full-suite run this same session returned 262 passing / 46
+failing with a huge, structurally unrelated failure cluster (every
+title-field command, several multi-cursor kill/yank specs); isolated
+reruns of two representative specs from that cluster
+(`titleKillLine.e2e.ts`, `killYankMultiCursor.e2e.ts`) passed cleanly
+on their own, and the very next full-suite rerun returned to the
+normal 302/6 baseline — treated as a one-off environmental fluke
+(the machine had run 4 back-to-back 8-9 minute full suites this
+session already), not a regression.
+
+## 2026-11-30: plainTextarea Home/End/Ctrl-N/P (② step 2, logical lines only)
+
+Completes the remaining ② (plainTextarea surface) work left over from
+the earlier commits this same session: cursor-home/cursor-end/cursor-
+up/cursor-down now reach any plain `<textarea>` too, not just cursor-
+left/right. Reusing `propertyKeyMoveToLineBoundary`'s single-line logic
+as-is would be wrong for a multi-line `<textarea>` (it jumps to the
+whole value's start/end), so this adds dedicated
+`plainTextareaLineBounds`/`plainTextareaMoveToLineBoundary`/
+`plainTextareaMoveLine` helpers operating on LOGICAL (`\n`-delimited)
+lines only -- explicitly NOT visual-line-wrap-aware (that needs a
+hidden mirror-div pixel-measurement technique, no Selection API/
+`getClientRects()` available inside a `<textarea>` the way
+`titleMoveToLineBoundary` has for contenteditable; deferred as a
+known, agreed-on follow-up, not attempted here). Ctrl-N/P also track a
+`plainTextareaGoalColumn` (a character offset within the line, not a
+pixel X like `titleGoalX`/`propertyGoalX`) across a consecutive run,
+reset to `null` by every other plainTextarea-reachable command — same
+invalidation shape as `isKillChaining`.
+
+✅ `plainTextareaMultilineMovement.e2e.ts` (new): tested against a bare
+`<textarea>` injected directly into `document.body` rather than
+Excalidraw's own widget — the `plainTextarea` surface detector only
+checks `activeElement.tagName === 'TEXTAREA'`, so it needs no real
+Obsidian view/leaf around it, and a bare injected element is a more
+faithful stand-in for an arbitrary unknown plugin's own widget. (1)
+Ctrl-A/E jump to the current logical line's own start/end, not the
+whole value's; (2) Ctrl-N/P move a logical line, clamping to a shorter
+line's own length, and correctly remember the ORIGINAL goal column
+across a 3-press up/down/up run rather than drifting to the shorter
+line's own end; (3) a no-op at the first/last line; (4) Set-mark +
+Ctrl-N extends a real selection across logical lines.
+
+A full-suite run returned 271 passing / 41 failing, almost every
+title-field spec among them, immediately preceded by a flood of
+`WebDriverError: javascript error: No tab group found` starting 3
+seconds into the run (a WebDriver/Electron window-management error,
+not a test assertion) — a different-looking but same-category
+environmental failure as the 46-failure cluster logged earlier this
+file (this was the 6th consecutive long E2E run that session). Isolated
+reruns of `titleKillLine.e2e.ts` and this fix's own
+`plainTextareaMultilineMovement.e2e.ts` (run together, 2 parallel
+workers) both passed cleanly immediately after — confirming no
+regression. A clean full-suite re-run afterward: 307 passing, 5
+failing — exactly the baseline 5 pre-existing flaky specs (307 = the
+baseline 303 + this fix's own 4 new tests). The same "No tab group
+found" warning appeared 93 times in this clean run's own log too,
+confirming it's a noisy-but-usually-harmless WebDriver warning that
+only cascades into real failures when something else (likely real
+concurrent use of the user's own, separate, actually-open Obsidian
+window) aligns with it — not inherently fatal on its own.
+
+## 2026-11-30: plainInput — the generic <textarea> extension's <input> counterpart
+
+Closes the remaining known asymmetry gap flagged when `plainTextarea`
+first shipped: any plain `<input type="text"/"search"/"tel"/"url">`
+now gets the same Emacs commands too (cursor-left/right/home/end,
+word-left/right, delete-char, kill-region/copy-region/kill-line/kill-
+word-left/right, yank, set-mark, keyboard-quit) — Obsidian's own Quick
+Switcher/search box, a third-party plugin's own search/filter input,
+etc., not just Excalidraw's `<textarea>`. cursor-up/down are an
+explicit no-op (`plainInput: true`), same as `propertyKey`/
+`propertyDate` above — a single-line input has no vertical concept.
+Home/End reuse `propertyKeyMoveToLineBoundary` (whole-value jump), not
+the multi-line `plainTextarea` variant. Yank uses the default
+`stripNewlines = true`. Keyboard-quit uses `escapeRedispatch`, same
+reasoning as `plainTextarea`'s own cell.
+
+`password` is deliberately EXCLUDED from the detector entirely — Kill/
+Copy region would otherwise put the field's own plaintext into the
+shared kill-ring and the real OS clipboard, an exposure this plugin
+shouldn't cause.
+
+✅ `plainInputCommands.e2e.ts` (new, same bare-element-injection
+technique as `plainTextareaMultilineMovement.e2e.ts`): (1) Ctrl-B/F/A/
+E/D; (2) Ctrl-K/W/Y round-trip through the shared kill-ring, including
+across two DIFFERENT injected inputs (`text` then `search`), confirming
+the kill-ring is genuinely shared, not per-element state; (3) Set-mark
++ Ctrl-F extends a selection, Ctrl-G clears it; (4) a `password` input
+is completely untouched (confirms the exclusion, not just an unlisted
+type).
+
+**Real cross-spec bug found and fixed while verifying this against the
+full suite, not this feature's own logic:** the first full-suite run
+failed `plainInputCommands.e2e.ts` test (1) deterministically —
+`Ctrl-D` deleted from the caret to the end of the value ("he" instead
+of "helo world"), the exact signature of deleting an EXTENDED
+selection rather than one character. Root cause: `markActive` (Set-
+mark's own armed state) leaking `true` from
+`plainTextareaMultilineMovement.e2e.ts`'s own test (4), which arms it
+and never clears it afterward — a programmatic `.focus()` on a bare
+injected element (neither file uses a real Obsidian view) triggers
+neither a leaf change nor a real `mousedown`, so none of
+`markActive`'s own clearing paths (see the mousedown-fix entry above)
+ever fire for it. With `markActive` leaked `true`, this test's own
+Ctrl-A/Ctrl-F calls silently EXTENDED a selection instead of moving
+the caret, and `delete-char` then deleted that whole extended range.
+Fixed at both ends: `plainTextareaMultilineMovement.e2e.ts`'s own
+`after` hook now resets `markActive = false`, and
+`plainInputCommands.e2e.ts`'s own `injectInput` helper also resets it
+defensively on every call, independent of whatever ran before it. (An
+initial, wrong theory — a leaked hotkey binding on Ctrl-D from some
+earlier spec — was tried first: clearing every one of this plugin's
+own commands' hotkeys in the `before` hook. Kept in as a real, separate
+hygiene improvement, but it did NOT fix this specific failure, which
+confirmed the real cause was `markActive` state, not hotkey bindings.)
+
+Full E2E suite (after both fixes): 310 passing, 6 failing — the usual
+5 pre-existing flaky specs plus `undoInCellVLStale.e2e.ts`, already
+documented multiple times elsewhere in this file as pre-existing
+cross-spec flakiness. No `plainInput`/`plainTextarea` failures.
 ## Yank-pop (M-y) -- CM6 (body/table-cell) only (feat/yank-pop)
 
 0.14.0's own feature. Design history (two prior sessions' worth of

@@ -1,0 +1,122 @@
+import { browser, expect } from '@wdio/globals'
+import { describe, it, after, before } from 'mocha'
+
+// Home/End/Ctrl-N/P inside a generic plainTextarea (any third-party
+// plugin's own <textarea>, tested here directly against a bare
+// <textarea> injected into document.body -- the plainTextarea surface
+// detector only checks el.tagName === 'TEXTAREA' via activeElement, so
+// it doesn't need a real Obsidian view/leaf around it at all, and a
+// bare injected element is a more faithful stand-in for an arbitrary
+// unknown plugin's own widget than reusing Excalidraw's for this).
+//
+// LOGICAL (\n-delimited) lines only, by design -- see
+// plainTextareaLineBounds' own comment in src/main.ts. Visual-line-
+// wrap-awareness (matching exactly how a real wrapped <textarea> Home/
+// End/Up/Down behaves) is a deferred follow-up, not attempted here.
+describe('plainTextarea: Home/End/Ctrl-N/P respect logical (\\n) line boundaries', function () {
+	before(async function () {
+		await browser.executeObsidian(({ app }) => {
+			const hm = (app as any).hotkeyManager
+			hm.setHotkeys('universal-cursor-hotkeys:cursor-home', [{ modifiers: ['Ctrl'], key: 'A' }])
+			hm.setHotkeys('universal-cursor-hotkeys:cursor-end', [{ modifiers: ['Ctrl'], key: 'E' }])
+			hm.setHotkeys('universal-cursor-hotkeys:cursor-up', [{ modifiers: ['Ctrl'], key: 'P' }])
+			hm.setHotkeys('universal-cursor-hotkeys:cursor-down', [{ modifiers: ['Ctrl'], key: 'N' }])
+			hm.setHotkeys('universal-cursor-hotkeys:set-mark', [{ modifiers: ['Ctrl'], key: ' ' }])
+			hm.bake()
+		})
+	})
+
+	after(async function () {
+		await browser.executeObsidian(({ app }) => {
+			document.getElementById('uch-diag-textarea')?.remove()
+			// Test (4) leaves markActive=true (Set-mark armed) with no
+			// real leaf-change/mousedown ever happening afterward on this
+			// bare injected element to clear it -- confirmed live this
+			// leaked into plainInputCommands.e2e.ts (the next spec in the
+			// bundled array) and silently turned its own Ctrl-A/Ctrl-F
+			// into selection-extending moves. Clean up explicitly rather
+			// than relying on whatever runs next to defend itself.
+			;(app as any).plugins.plugins['universal-cursor-hotkeys'].markActive = false
+		})
+	})
+
+	async function injectTextarea(value: string) {
+		await browser.executeObsidian(({ }, value2) => {
+			document.getElementById('uch-diag-textarea')?.remove()
+			const el = document.createElement('textarea')
+			el.id = 'uch-diag-textarea'
+			el.value = value2
+			document.body.appendChild(el)
+			el.focus()
+			el.setSelectionRange(0, 0)
+		}, value)
+		await browser.pause(100)
+	}
+
+	function selection() {
+		return browser.executeObsidian(() => {
+			const el = document.getElementById('uch-diag-textarea') as HTMLTextAreaElement
+			return { start: el.selectionStart, end: el.selectionEnd }
+		})
+	}
+
+	function setCaret(offset: number) {
+		return browser.executeObsidian(({ }, off) => {
+			const el = document.getElementById('uch-diag-textarea') as HTMLTextAreaElement
+			el.setSelectionRange(off, off)
+		}, offset)
+	}
+
+	it('(1) Ctrl-A/E jump to the current logical line\'s own start/end, not the whole value\'s', async function () {
+		const value = 'alpha bravo\ncharlie delta\necho foxtrot'
+		await injectTextarea(value)
+		await setCaret(value.indexOf('delta')) // middle of line 2
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-home')
+		await expect(await selection()).toEqual({ start: value.indexOf('charlie'), end: value.indexOf('charlie') })
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-end')
+		await expect(await selection()).toEqual({ start: value.indexOf('\necho'), end: value.indexOf('\necho') })
+	})
+
+	it('(2) Ctrl-N/P move down/up a logical line, clamping to a shorter line\'s own length', async function () {
+		const value = 'short\nmuch longer line here\nmid'
+		await injectTextarea(value)
+		await setCaret(2) // "sh|ort", column 2 on line 0
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-down')
+		const line1Start = value.indexOf('much')
+		await expect(await selection()).toEqual({ start: line1Start + 2, end: line1Start + 2 }) // same column, longer line
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-down')
+		// line 2 ("mid") is only 3 chars -- clamp to its own end, not column 2 of line 1's text.
+		const line2Start = value.indexOf('mid')
+		await expect(await selection()).toEqual({ start: line2Start + 2, end: line2Start + 2 })
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-up')
+		// Goal column should still be remembered as 2 from the original line 0 press, not drift to 3.
+		await expect(await selection()).toEqual({ start: line1Start + 2, end: line1Start + 2 })
+	})
+
+	it('(3) Ctrl-N/P are a no-op at the first/last line', async function () {
+		const value = 'only one line'
+		await injectTextarea(value)
+		await setCaret(3)
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-up')
+		await expect(await selection()).toEqual({ start: 3, end: 3 })
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-down')
+		await expect(await selection()).toEqual({ start: 3, end: 3 })
+	})
+
+	it('(4) Set-mark + Ctrl-N extends a real selection across logical lines', async function () {
+		const value = 'one\ntwo\nthree'
+		await injectTextarea(value)
+		await setCaret(1) // "o|ne"
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:set-mark')
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-down')
+		await expect(await selection()).toEqual({ start: 1, end: value.indexOf('two') + 1 })
+	})
+})

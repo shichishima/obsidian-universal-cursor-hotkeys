@@ -33,12 +33,28 @@ import { describe, it, after } from 'mocha'
 // before ever reaching the MarkdownView-dependent fallback at the
 // bottom of the function.
 //
-// Fix: `set-mark`'s checkCallback now checks
-// BASES_TABLE_CONTAINER_SELECTOR explicitly, ahead of
-// PROPERTY_ANY_ITEM_SELECTION_SELECTOR, and returns `false` (not
-// claimed) rather than `true`-and-no-op -- letting the real keydown
-// event reach Bases' own native listener untouched, in both the
-// standalone and embedded case alike.
+// Attempted fix (did NOT work, confirmed 2026-11-29): `set-mark`'s
+// checkCallback was changed to check BASES_TABLE_CONTAINER_SELECTOR
+// explicitly, ahead of PROPERTY_ANY_ITEM_SELECTION_SELECTOR, and return
+// `false` (not claimed) instead of `true`-and-no-op, on the assumption
+// that this would let the real keydown event reach Bases' own native
+// listener untouched. Re-verified directly against Obsidian's own
+// extracted app.js, across BOTH 1.14.4 and 1.15.1:
+// HotkeyManager.executeCommand always returns true (so onTrigger
+// always returns false, so preventDefault() always fires) once ANY
+// baked hotkey matches the pressed combo -- checkCallback's own
+// true/false return during the real (non-checking) dispatch is never
+// read at all. Returning `false` here has ZERO effect on whether the
+// key reaches Bases' listener; it is identical to `true`-and-no-op in
+// terms of actual key delivery, only documenting intent. This IS a
+// confirmed, deterministic, root-caused bug (NOT the "pre-existing
+// flaky spec" this test has been filed as in tests/E2E.md) -- same
+// confirmed-unfixable-by-plain-checkCallback wall as bare Home/End and
+// Page Up/Down vs. Bases elsewhere in this suite. The two tests below
+// are expected to keep failing until the (b') scope-push/strip-restore
+// mechanism (see project_key_upgrades_qsa_delegation_architecture
+// memory) is built for this command -- see that memory, not this file,
+// for the current plan.
 describe('Set-mark (Ctrl-Space) no longer collides with Bases\' native select-column', function () {
 	const createdPaths: string[] = []
 

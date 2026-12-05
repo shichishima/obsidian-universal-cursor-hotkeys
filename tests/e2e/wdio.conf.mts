@@ -103,6 +103,8 @@ export const config: WebdriverIO.Config = {
 		'./specs/propertySimpleTypeCommandFallthrough.e2e.ts',
 		'./specs/nativeWidgetShiftArrowAutoArm.e2e.ts',
 		'./specs/pageUpDownTitlePropertyFallthrough.e2e.ts',
+		'./specs/plainTextareaMultilineMovement.e2e.ts',
+		'./specs/plainInputCommands.e2e.ts',
 		'./specs/yankPop.e2e.ts',
 		'./specs/yankPopTitleProperty.e2e.ts',
 		'./specs/yankPopPill.e2e.ts',
