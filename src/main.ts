@@ -268,7 +268,14 @@ function makeSurfaceCheckCallback(plugin: universalCursorHotkeysPlugin, commandI
 			}
 		}
 		if (row?.editor !== undefined) {
-			const editor = plugin.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
+			// Canvas step-0: app.workspace.activeEditor (a public, embed-
+			// aware getter) resolves to the same real CM6-backed Editor for
+			// a Canvas text card, an embed (![[note]]), or a hover-edit
+			// popover -- surfaces getActiveViewOfType(MarkdownView) can't
+			// see at all, since none of them are a MarkdownView. Confirmed
+			// live this still resolves identically to the old lookup for
+			// the plain-note case too.
+			const editor = plugin.app.workspace.activeEditor?.editor;
 			if (editor) {
 				if (row.editor === false) return false;
 				if (row.editor !== true && !checking) row.editor(editor);
