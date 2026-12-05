@@ -332,7 +332,7 @@ This command can be assigned to these same keys from the "For everyone" screen, 
 <details>
 <summary>Kill line</summary>
 
-This command is designed to reproduce the behavior of Emacs's kill-line. Unlike the macOS version of Obsidian's own `control` + `K`, consecutive kills accumulate their content so it can be pasted back with `Ctrl` + `Y`. On the other hand, unlike real Emacs's kill-line, it doesn't maintain a kill ring (a history-aware buffer) — instead it goes through the OS clipboard, so you can copy & paste with other apps too.
+This command is designed to reproduce the behavior of Emacs's kill-line. Unlike Obsidian's own `Ctrl` + `K` on macOS, consecutive kills accumulate and can be pasted back together with `Ctrl` + `Y`. Like real Emacs, it maintains a kill ring (a buffer with history) that you can step back through using Yank-pop. The most recent entry also stays synced with the OS clipboard, so you can still copy & paste with other apps.
 
 **Kill line's specific behavior**
 
@@ -410,7 +410,7 @@ Starts range-selection mode. This command corresponds to Emacs's set-mark comman
   - Running Set mark again while range-selection mode is already on resets the selection so far and sets the current cursor position as a new anchor.
 - **Automatic deactivation of range-selection mode:** The anchor is cleared by any of the following:
   - Running the Deselect command
-  - Running an editing command (Kill line, Kill region, Copy region, Yank, Uppercase/Lowercase/Capitalize word, Delete char, Transpose chars, Kill word left/right, Undo/Redo)
+  - Running an editing command (Kill line, Kill region, Copy region, Yank, Yank-pop, Uppercase/Lowercase/Capitalize word, Delete char, Transpose chars, Kill word left/right, Undo/Redo)
   - Using the OS's own copy/cut/paste, Backspace, or Delete
   - Moving the cursor with a physical cursor key that hasn't been Key-upgraded
   - Moving the cursor with a mouse click
@@ -506,6 +506,31 @@ Pastes the OS clipboard's contents at the cursor position. This command correspo
 - **When multiple cells are stored on the clipboard:** When you cut/copy multiple cells, the OS clipboard stores them as table structure. Obsidian's standard paste can paste this back as a table, but Yank just pastes the table's Markdown source code. (Pasting it into plain text displays it as a table, but pasting it into a cell inserts the table's raw Markdown source.)
 - **When an image is stored on the clipboard:** If the OS clipboard contains an image, Obsidian's standard paste saves the image file into the vault and inserts an embed link (`![[filename saved in the vault]]`), but Yank just pastes the filename as plain text.
 - **Within a table cell in Source Mode:** The OS's standard paste inserts line breaks and pipe characters as-is without converting them, so pasting multi-line text or text containing pipe characters breaks the table structure. Yank converts line breaks to `<br>` and pipe characters to `\|` before inserting, so the table structure is preserved.
+
+</details>
+
+<Anchor id="yank-pop" />
+<details>
+<summary>Yank-pop</summary>
+
+Replaces the content Yank or Yank-pop just pasted with the previous entry in the kill ring. This command corresponds to Emacs's yank-pop (`M-y`), and maintains a 120-entry kill ring.
+
+**Yank-pop's specific behavior**
+
+- **Right after Yank, or right after Yank-pop itself:** Replaces the just-pasted text with the previous entry in the kill ring.
+  - Repeating it steps further back; reaching the oldest entry wraps back around to the newest.
+- **At any other time:** Does nothing.
+  - Like real Emacs, Yank-pop only has meaning right after Yank or Yank-pop.
+  - Any other operation in between — including cursor movement — ends the chain.
+- **Undo:** No matter how many times Yank-pop is repeated, a single Undo always reverts all the way back to the state before the original Yank (not just before the last Yank-pop).
+- **Where it works:** Everywhere Yank already works.
+  - The note body (both outside a table and inside a table cell)
+  - The title field
+  - Frontmatter properties (the property name, a text property value, and list/tags/aliases)
+  - Bases table cells
+- **Multi-cursor behavior:** Every cursor replaces its own pasted text with the same kill-ring entry, all at once.
+  - How that entry's content is distributed across cursor positions follows the same rule Yank uses.
+- The kill ring holds up to 120 entries, matching real Emacs's own default. Only the single newest entry (the one Yank pastes) stays synced with the OS clipboard, so stepping back through older entries with Yank-pop has no effect on anything pasted outside Obsidian.
 
 </details>
 
@@ -699,7 +724,7 @@ Scrolls so the cursor's line is centered on screen. Pressing it again cycles thr
   - This works the same way whether the cursor is in plain text or inside a table.
 - **Cycle reset:** Any editing operation — a keystroke, cursor movement, a mouse click, and so on — resets the cycle, so the next press starts again from center.
   - Running Kill line or Kill word left/right does not reset the cycle.
-  - Kill region, Copy region, and Yank do reset the cycle.
+  - Kill region, Copy region, Yank, and Yank-pop do reset the cycle.
 - Also works in frontmatter and the Bases table.
 
 </details>
