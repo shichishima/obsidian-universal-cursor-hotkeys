@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.14.0] - 2026-12-05
+
+### Added
+
+- **Yank-pop, an Emacs-style command for cycling backward through the kill-ring:** repeatable after Yank, replacing the pasted text with progressively older entries. Works everywhere Yank already does — the note body, title, Properties, and Bases — and one Undo always reverts the whole chain in a single step. No hotkey assigned by default.
+
 ## [0.13.0] - 2026-11-26
 
 ### Added
@@ -9,7 +15,7 @@ _Key combos below (Ctrl-B/F, Ctrl-A/E, and so on) are this plugin's own recommen
 - **Emacs/macOS-style keybindings now work in the title field, the frontmatter Properties panel, and Bases table views, not just the note body.** Also works inside popout windows.
   - **Title field:** cursor movement (character, word, line, Home/End — including seamlessly crossing between the title and the body's first line with the cursor's own column preserved), Set-mark/Deselect with a real selection, Kill line/region, Copy region, Yank, Kill word left/right, Delete char, and Undo/Redo — the kill/yank commands share the same kill-ring/clipboard as the note body, while Undo/Redo use the field's own native undo history. A Shift+Arrow keypress or a mouse drag arms Set-mark automatically here too, just like the note body.
   - **Frontmatter Properties panel:** Ctrl-N/P move between property rows; the same commands above work on property names and values. List/tags/aliases properties also support moving between tags and killing/yanking a whole tag. Checkbox/date/datetime/number properties support Deselect to exit. Recenter / Recenter top-bottom scroll the panel too.
-  - **Bases table views:** the same Properties-panel commands work directly on table cells, plus Ctrl-P/N/B/F for cell-to-cell navigation — whether the table is its own tab or embedded in a note (`![[some.base]]`). Set-mark correctly steps aside for Bases' own native column-select shortcut instead of colliding with it.
+  - **Bases table views:** the same Properties-panel commands work directly on table cells, plus Ctrl-P/N/B/F for cell-to-cell navigation — whether the table is its own tab or embedded in a note (`![[some.base]]`).
 - **Uppercase/Lowercase/Capitalize word now transform a real multi-cell selection in a Live Preview table**, not just the single cell the cursor happens to be in.
 
 ### Fixed
