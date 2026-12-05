@@ -1,6 +1,7 @@
 import * as path from "path"
 import { parseObsidianVersions } from "wdio-obsidian-service";
 import { env } from "process";
+import { browser } from "@wdio/globals";
 
 // wdio-obsidian-service downloads/caches Obsidian app binaries here, resolved
 // against the CWD the wdio command is run from (the plugin's own repo root,
@@ -105,6 +106,7 @@ export const config: WebdriverIO.Config = {
 		'./specs/pageUpDownTitlePropertyFallthrough.e2e.ts',
 		'./specs/plainTextareaMultilineMovement.e2e.ts',
 		'./specs/plainInputCommands.e2e.ts',
+		'./specs/excalidrawSetMarkMouseExit.e2e.ts',
 		'./specs/yankPop.e2e.ts',
 		'./specs/yankPopTitleProperty.e2e.ts',
 		'./specs/yankPopPill.e2e.ts',
@@ -124,16 +126,49 @@ export const config: WebdriverIO.Config = {
 		browserName: 'obsidian',
 		'wdio:obsidianOptions': {
 			appVersion, installerVersion,
-			// Both paths below are resolved relative to this config file's
-			// own directory (tests/e2e/), not the CWD — confirmed live after
-			// an initial "vault doesn't exist" error with CWD-relative paths.
-			plugins: ["../.."],
+			// The first (local path) entry below is resolved relative to
+			// this config file's own directory (tests/e2e/), not the CWD —
+			// confirmed live after an initial "vault doesn't exist" error
+			// with CWD-relative paths. The second entry installs Excalidraw
+			// from Obsidian's own community-plugin registry, downloaded
+			// once and cached by obsidian-launcher under cacheDir the same
+			// way Obsidian app versions are -- needed for
+			// excalidrawSetMarkMouseExit.e2e.ts, which has no other surface
+			// to verify the ② plainTextarea generalization's own Excalidraw
+			// fixes (markActive mousedown-clearing, Ctrl-G escapeRedispatch)
+			// against. Version pinned (rather than left as the default
+			// "latest") so every run skips even the lightweight "what's the
+			// latest version" GitHub check entirely, not just the actual
+			// plugin download -- bump this by hand if a newer Excalidraw
+			// version is ever needed.
+			plugins: ["../..", { id: "obsidian-excalidraw-plugin", version: "2.29.4" }],
 			vault: "vaults/smoke",
 		},
 	})),
 
 	services: ["obsidian"],
 	reporters: ['obsidian'],
+
+	// Excalidraw shows its own "Welcome to Excalidraw" release-notes modal
+	// automatically on PLUGIN LOAD (not just when excalidraw-autocreate
+	// runs) whenever its own previousRelease setting doesn't match its
+	// current version -- which is every run here, since every run gets a
+	// completely fresh vault copy with no persisted Excalidraw settings.
+	// A modal overlay blocks real coordinate-based pointer clicks from
+	// reaching whatever's underneath, and Obsidian's own Modal class
+	// focus-traps, redirecting focus back into itself shortly after any
+	// other element is programmatically focused elsewhere in the document
+	// -- left open, it would corrupt every OTHER spec's own pointer/focus
+	// handling for the whole suite, not just Excalidraw's own tests.
+	// Dismissed here once, globally, right after Obsidian launches and
+	// before any spec's own tests run, so nothing else has to deal with
+	// it being open at all. (Ported from feat/key-upgrades-scope-
+	// rearchitecture, which hit and fixed this same problem first.)
+	before: async function () {
+		await browser.pause(2000)
+		await browser.keys(['Escape'])
+		await browser.pause(300)
+	},
 
 	mochaOpts: {
 		ui: 'bdd',
