@@ -1,4 +1,4 @@
-import { Editor, Plugin, MarkdownView } from 'obsidian';
+import { Editor, Plugin, MarkdownView, editorInfoField, editorLivePreviewField } from 'obsidian';
 import { UniversalCursorHotkeysSettingTab, DisplacedCommand } from './settings';
 import { VimSupport } from './vim-support';
 import { InCellLineInfo, getCellBounds, getStartOfCellContent, getEndOfCellContent,
@@ -251,11 +251,87 @@ type CommandSurfaceMatrix = Partial<Record<string, CommandSurfaceRow>>;
 // matters: they're mutually exclusive DOM element classes (an
 // activeElement can match at most one), confirmed by their own
 // underlying CSS selectors/widget implementations never overlapping.
+// app.workspace.activeEditor is a manually-maintained cache -- each view
+// sets it on its own focus()/onFileFocus() call, and it's only ever
+// cleared on active-leaf-change (confirmed via Obsidian's own app.js:
+// `Object.defineProperty(..., "activeEditor", { get() { return this.
+// _activeEditor ?? this.getActiveViewOfType(MarkdownView) }, set(e) {
+// if (!(e instanceof MarkdownView)) this._activeEditor = e } })`).
+// Confirmed live this goes stale for a Canvas file-node specifically:
+// clicking from one already-open node into a table cell inside it
+// didn't reliably re-fire that node's own focus hook, leaving
+// activeEditor pointing at a completely unrelated editor elsewhere in
+// the app (inTableCell was true, but editor.cm.dom wasn't even inside
+// the canvas node's own DOM). Walk up from the real DOM focus target
+// instead -- EditorView.findFromDOM + editorInfoField have no caching
+// layer, so they're always current. Falls through to the cached
+// activeEditor only if DOM resolution finds nothing (e.g. focus isn't
+// inside a CM6 editor's DOM at all).
+// Canvas file-node embeds ("is-controlled") render their WHOLE content
+// -- title included, not just the body -- inside a same-origin sandboxed
+// <iframe>. Confirmed live: once ANYTHING inside that iframe has focus
+// (body OR title), the outer document's own activeElement is the
+// <iframe> tag itself the entire time, since focus inside an iframe
+// never reports up through the host document's own activeElement chain
+// (that's how iframes work generally, not Canvas-specific) -- closest()
+// can't cross that boundary. Dive into contentDocument first and resume
+// from ITS own activeElement, which is never stale (no caching layer).
+function resolveFocusedElement(el: HTMLElement | null): HTMLElement | null {
+	let node: HTMLElement | null = el;
+	for (let guard = 0; node && node.tagName === 'IFRAME' && guard < 3; guard++) {
+		let inner: HTMLElement | null = null;
+		try {
+			inner = (node as HTMLIFrameElement).contentDocument?.activeElement as HTMLElement | null;
+		} catch {
+			break;
+		}
+		if (!inner) break;
+		node = inner;
+	}
+	return node;
+}
+
+function resolveFocusedEditor(plugin: universalCursorHotkeysPlugin, el: HTMLElement | null): Editor | undefined {
+	let node: HTMLElement | null = resolveFocusedElement(el);
+	for (let i = 0; node && i < 4; i++) {
+		const cmRoot = node.closest<HTMLElement>('.cm-editor');
+		if (!cmRoot) break;
+		const view = EditorView.findFromDOM(cmRoot);
+		const info = view?.state.field(editorInfoField, false);
+		if (info?.editor) return info.editor;
+		// This cm-editor has no editorInfoField (e.g. a bare, non-
+		// Obsidian-managed CM6 instance) -- keep walking outward in case
+		// it's nested inside another one, same shape as a table cell's
+		// own inner EditorView nested in the outer note editor.
+		node = cmRoot.parentElement;
+	}
+	return plugin.app.workspace.activeEditor?.editor;
+}
+
+// Title<->body boundary crossing (titleMoveLineOrEscapeToBody/
+// escapeUpToTitle) needs "the body editor that goes with THIS title,"
+// not "whatever's currently focused" -- resolveFocusedEditor's own
+// activeElement-based walk doesn't apply here (the title element isn't
+// itself inside a .cm-editor). For a Canvas file-node (no MarkdownView
+// at all), title and body share the same iframe document with nothing
+// else in it, so the lone .cm-editor there is unambiguous.
+function findEditorInDocument(doc: Document): Editor | undefined {
+	const cmRoot = doc.querySelector<HTMLElement>('.cm-editor');
+	if (!cmRoot) return undefined;
+	const view = EditorView.findFromDOM(cmRoot);
+	return view?.state.field(editorInfoField, false)?.editor;
+}
+
 function makeSurfaceCheckCallback(plugin: universalCursorHotkeysPlugin, commandId: string) {
 	return (checking: boolean): boolean => {
 		const row = plugin.commandSurfaceMatrix[commandId];
 		if (row?.preGuard && !row.preGuard()) return false;
-		const el = activeDocument.activeElement as HTMLElement | null;
+		// Dive through a Canvas file-node's sandboxed iframe first -- a
+		// raw activeDocument.activeElement only ever shows the <iframe>
+		// tag itself while anything inside it (body OR title) has real
+		// focus, so every surface detector below would otherwise never
+		// match once focus is inside one of these cards.
+		const el = resolveFocusedElement(activeDocument.activeElement as HTMLElement | null);
 		if (row && el) {
 			for (const id of ELEMENT_SURFACE_IDS) {
 				const cell = row[id];
@@ -268,14 +344,7 @@ function makeSurfaceCheckCallback(plugin: universalCursorHotkeysPlugin, commandI
 			}
 		}
 		if (row?.editor !== undefined) {
-			// Canvas step-0: app.workspace.activeEditor (a public, embed-
-			// aware getter) resolves to the same real CM6-backed Editor for
-			// a Canvas text card, an embed (![[note]]), or a hover-edit
-			// popover -- surfaces getActiveViewOfType(MarkdownView) can't
-			// see at all, since none of them are a MarkdownView. Confirmed
-			// live this still resolves identically to the old lookup for
-			// the plain-note case too.
-			const editor = plugin.app.workspace.activeEditor?.editor;
+			const editor = resolveFocusedEditor(plugin, el);
 			if (editor) {
 				if (row.editor === false) return false;
 				if (row.editor !== true && !checking) row.editor(editor);
@@ -828,7 +897,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				editor: editor => {
 					if (this.isComposing(editor)) return;
 					this.markActive = false;
-					const inSourceTable = this.isSourceModeTableLine(editor.getLine(editor.getCursor().line));
+					const inSourceTable = this.isSourceModeTableLine(editor, editor.getLine(editor.getCursor().line));
 					if (editor.inTableCell || inSourceTable) exitTable(editor, this, true);
 				},
 			},
@@ -836,7 +905,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				editor: editor => {
 					if (this.isComposing(editor)) return;
 					this.markActive = false;
-					const inSourceTable = this.isSourceModeTableLine(editor.getLine(editor.getCursor().line));
+					const inSourceTable = this.isSourceModeTableLine(editor, editor.getLine(editor.getCursor().line));
 					if (editor.inTableCell || inSourceTable) exitTable(editor, this, false);
 				},
 			},
@@ -1664,7 +1733,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			return;
 		}
 
-		if (!this.isLivePreviewMode() && this.isTableLineSourceMode(editor.getLine(cursor.line))) {
+		if (!this.isLivePreviewMode(editor) && this.isTableLineSourceMode(editor.getLine(cursor.line))) {
 			this.moveCursorHomeInTableSourceMode(editor);
 			return;
 		}
@@ -1683,7 +1752,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			return;
 		}
 
-		if (!this.isLivePreviewMode() && this.isTableLineSourceMode(editor.getLine(editor.getCursor().line))) {
+		if (!this.isLivePreviewMode(editor) && this.isTableLineSourceMode(editor.getLine(editor.getCursor().line))) {
 			this.moveCursorEndInTableSourceMode(editor);
 			return;
 		}
@@ -1897,17 +1966,41 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		if (this.markActive) return;
 
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-		if (!view) return;
+		// Canvas file-node (and any other "controlled" embed) has no
+		// MarkdownView at all -- fall back to finding the lone editor in
+		// the title's own document directly. getFirstBodyLine()'s own
+		// frontmatter-position lookup stays MarkdownView-only below (a
+		// separate, not-yet-fixed gap for Canvas), so this only restores
+		// the plain "escape straight into the body" case, not landing on
+		// a Properties heading first.
+		//
+		// Known gap, confirmed live, not fixed here: if the body has
+		// never been interacted with at all (title entered directly,
+		// e.g. by clicking straight into it), the body is still a
+		// static preview (.markdown-preview-view) with no CM6 editor
+		// mounted yet -- findEditorInDocument then finds nothing, and
+		// this just no-ops (titleMoveLine already moved to end-of-line
+		// above). A synthetic click on the preview does NOT lazily
+		// trigger Obsidian's own edit-mode swap for it (tried, verified
+		// live), so working around this would need either exact
+		// click-coordinate hit-testing or reaching into Canvas's own
+		// undocumented node API -- not worth the added fragility for
+		// this edge case. Once the body has been touched once by any
+		// means (click, or this same escape from the other direction),
+		// it stays a live editor from then on and this path works.
+		const editor = view?.editor ?? findEditorInDocument(titleEl.ownerDocument);
+		if (!editor) return;
+		const container: ParentNode = view?.containerEl ?? titleEl.ownerDocument;
 
 		// Checking mere DOM presence isn't enough — heading/Add-button
 		// exist (hidden) even for a note with no frontmatter at all.
-		const heading = (this.getFirstBodyLine() > 0)
-			? view.containerEl.querySelector<HTMLElement>(PROPERTY_HEADING_SELECTOR)
+		const heading = (view && this.getFirstBodyLine() > 0)
+			? container.querySelector<HTMLElement>(PROPERTY_HEADING_SELECTOR)
 			: null;
 		if (heading && heading.offsetParent !== null) {
 			this.titleGoalX = null; // leaving the title; title-local goal has no meaning inside Properties
-			const cmForGoal = view.editor.cm;
-			const firstLineCoordsForGoal = cmForGoal.coordsAtPos(view.editor.posToOffset({ line: this.getFirstBodyLine(), ch: 0 }));
+			const cmForGoal = editor.cm;
+			const firstLineCoordsForGoal = cmForGoal.coordsAtPos(editor.posToOffset({ line: this.getFirstBodyLine(), ch: 0 }));
 			if (firstLineCoordsForGoal) {
 				const titleStartXForGoal = titleEl.getBoundingClientRect().left;
 				this.propertyGoalX = goalX - titleStartXForGoal + firstLineCoordsForGoal.left;
@@ -1920,8 +2013,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			return;
 		}
 
-		const cm = view.editor.cm;
-		const firstLineCoords = cm.coordsAtPos(view.editor.posToOffset({ line: this.getFirstBodyLine(), ch: 0 }));
+		const cm = editor.cm;
+		const firstLineCoords = cm.coordsAtPos(editor.posToOffset({ line: this.getFirstBodyLine(), ch: 0 }));
 		if (!firstLineCoords) return;
 		const targetY = (firstLineCoords.top + firstLineCoords.bottom) / 2;
 
@@ -1963,7 +2056,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		// a one-frame visible flash at the body's left edge. Calling
 		// focus() last means its one-and-only redraw reads the
 		// already-corrected selection instead.
-		view.editor.focus();
+		editor.focus();
 	}
 
 	// Ctrl-P at the body's own absolute top (line 0, Live Preview only —
@@ -1984,8 +2077,15 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// hardcoded 0 (confirmed by a real titleCrossingFrontmatter.e2e.ts
 	// failure without it: Ctrl-P at the body's true first line did
 	// nothing at all, since cursor.line !== 0 there).
+	// NOTE: still MarkdownView-based (getActiveViewOfType), unlike
+	// isLivePreviewMode's own editor-based fix below -- most of this
+	// function's own callers only have a title/Properties DOM element in
+	// hand, not yet an editor to pass through. Title<->body crossing on
+	// a Canvas file-node is a known, separate, NOT-yet-fixed gap; left
+	// as-is rather than redesigned here.
 	private getFirstBodyLine(): number {
-		if (!this.isLivePreviewMode()) return 0;
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		if (!view || view.getMode() !== "source" || view.getState().source) return 0;
 		const file = this.app.workspace.getActiveFile();
 		const fmPos = file ? this.app.metadataCache.getFileCache(file)?.frontmatterPosition : undefined;
 		return fmPos ? fmPos.end.line + 1 : 0;
@@ -3052,7 +3152,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			return;
 		}
 
-		if (this.isLivePreviewMode() && cursor.ch === 0 && cursor.line > 0
+		if (this.isLivePreviewMode(editor) && cursor.ch === 0 && cursor.line > 0
 				&& this.isPositionInTable(editor, cursor.line - 1, 1)) {
 			const targetLine = cursor.line - 1;
 			const lineText   = editor.getLine(targetLine);
@@ -3093,7 +3193,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			return;
 		}
 
-		if (this.isLivePreviewMode() && cursor.ch >= editor.getLine(cursor.line).length
+		if (this.isLivePreviewMode(editor) && cursor.ch >= editor.getLine(cursor.line).length
 				&& this.isPositionInTable(editor, cursor.line + 1, 1)) {
 			this.moveCursorDownIntoTable(editor);
 			return;
@@ -3493,7 +3593,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const cursor = editor.getCursor();
 
 		const firstBodyLine = this.getFirstBodyLine();
-		if (cursor.line === firstBodyLine || !this.isLivePreviewMode()) {
+		if (cursor.line === firstBodyLine || !this.isLivePreviewMode(editor)) {
 			const cm = editor.cm;
 			const beforeCoords = cursor.line === firstBodyLine ? cm?.coordsAtPos(editor.posToOffset(cursor)) : null;
 			// Captured BEFORE exec, not after — CM6 resets goalColumn to
@@ -3845,7 +3945,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const view = isInCell ? inner : editor.cm;
 		const sel = view.state.selection;
 		const ranges = sel.ranges.map(range => {
-			if (!isInCell && this.isLivePreviewMode()) {
+			if (!isInCell && this.isLivePreviewMode(editor)) {
 				const pos = editor.offsetToPos(range.head);
 				const lineLen = editor.getLine(pos.line).length;
 				const atLineEdge = forward
@@ -4090,7 +4190,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private moveCursorDownImpl(editor: Editor) {
 		const cursor = editor.getCursor();
 
-		if (!this.isLivePreviewMode()) {
+		if (!this.isLivePreviewMode(editor)) {
 			this.execPreservingGoalColumn(editor, 'goDown');
 			return;
 		}
@@ -5866,14 +5966,19 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// Obsidian to destroy and recreate the inner view, which breaks native-cursor's
 	// coordsAtPos. Falls back to setCursorViaCm if the loop cannot reach the target.
 
-	private isLivePreviewMode(): boolean {
-		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-		if (!view) return false;
-
-		const mode = view.getMode();
-		if (mode !== "source") return false;
-
-		return !view.getState().source;
+	// getActiveViewOfType(MarkdownView) returned undefined for a Canvas
+	// file-node's own editor (no MarkdownView exists there at all),
+	// permanently forcing every caller's table-aware logic off for
+	// Canvas -- confirmed live as the actual cause of cursor-down not
+	// entering/crossing a table cell there, even after
+	// resolveFocusedEditor itself started resolving the right editor.
+	// editorLivePreviewField is the same public StateField
+	// resolveFocusedEditor already uses one level up (editorInfoField) --
+	// reading it straight off the editor's own CM6 state needs no View
+	// lookup at all, so it's current for any surface, not just
+	// MarkdownView-backed ones.
+	private isLivePreviewMode(editor: Editor): boolean {
+		return !!editor.cm?.state.field(editorLivePreviewField, false);
 	}
 
 
@@ -5930,8 +6035,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// file already repeats inline — vim-support.ts has no direct access to
 	// either private method, and tx/tX (tableExitDown/tableExitUp) are its
 	// first callers that need this check.
-	isSourceModeTableLine(line: string): boolean {
-		return !this.isLivePreviewMode() && this.isTableLineSourceMode(line);
+	isSourceModeTableLine(editor: Editor, line: string): boolean {
+		return !this.isLivePreviewMode(editor) && this.isTableLineSourceMode(line);
 	}
 
 
@@ -5958,7 +6063,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const cursor   = editor.getCursor();
 		const line     = editor.getLine(cursor.line);
 		const inTable  = (editor.inTableCell)
-		              || (!this.isLivePreviewMode() && this.isTableLineSourceMode(line));
+		              || (!this.isLivePreviewMode(editor) && this.isTableLineSourceMode(line));
 
 		if (inTable) {
 			const start = getStartOfCellContent(line, cursor.ch);
@@ -5990,7 +6095,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 
 		const cursor = editor.getCursor();
 		const lineText = editor.getLine(cursor.line);
-		const inSourceTable = !this.isLivePreviewMode() && this.isTableLineSourceMode(lineText);
+		const inSourceTable = !this.isLivePreviewMode(editor) && this.isTableLineSourceMode(lineText);
 		if (inSourceTable) {
 			this.deleteCharInTableSource(editor);
 			return;
@@ -6156,7 +6261,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private resolveTransposeCharsRangeOuter(editor: Editor, pos: { line: number; ch: number }):
 			{ kind: 'noop' } | { kind: 'found'; from: number; to: number; insert: string; resultPos: number } {
 		const lineText = editor.getLine(pos.line);
-		const inSourceTable = !this.isLivePreviewMode() && this.isTableLineSourceMode(lineText);
+		const inSourceTable = !this.isLivePreviewMode(editor) && this.isTableLineSourceMode(lineText);
 		if (inSourceTable) {
 			const info = getInCellLineInfo(lineText, pos.ch);
 			if (info) return this.resolveTransposeCharsRangeSourceMode(editor, pos, lineText, info);
@@ -6411,7 +6516,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private resolveKillLineRangeOuter(editor: Editor, pos: { line: number; ch: number }):
 			{ kind: 'noop' } | { kind: 'found'; from: number; to: number; killText: string } {
 		const lineText = editor.getLine(pos.line);
-		const inSourceTable = !this.isLivePreviewMode() && this.isTableLineSourceMode(lineText);
+		const inSourceTable = !this.isLivePreviewMode(editor) && this.isTableLineSourceMode(lineText);
 		if (inSourceTable) {
 			const info = getInCellLineInfo(lineText, pos.ch);
 			if (info) return this.resolveKillLineRangeSourceMode(editor, pos, lineText, info);
@@ -6531,7 +6636,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private resolveKillWordRangeOuter(editor: Editor, pos: { line: number; ch: number }, forward: boolean):
 			{ kind: 'noop' } | { kind: 'found'; from: number; to: number; killText: string } {
 		const lineText = editor.getLine(pos.line);
-		const inSourceTable = !this.isLivePreviewMode() && this.isTableLineSourceMode(lineText);
+		const inSourceTable = !this.isLivePreviewMode(editor) && this.isTableLineSourceMode(lineText);
 		if (inSourceTable) {
 			const info = getInCellLineInfo(lineText, pos.ch);
 			if (info) return this.resolveKillWordRangeSourceMode(editor, pos, lineText, info, forward);
@@ -6789,7 +6894,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const to = editor.getCursor('to');
 		if (from.line === to.line && from.ch === to.ch) {
 			const lineText = editor.getLine(from.line);
-			const inSourceTable = !this.isLivePreviewMode() && this.isTableLineSourceMode(lineText);
+			const inSourceTable = !this.isLivePreviewMode(editor) && this.isTableLineSourceMode(lineText);
 			if (inSourceTable) {
 				const info = getInCellLineInfo(lineText, from.ch);
 				if (info) {
@@ -6984,7 +7089,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private isValidRegionRangeOuter(editor: Editor, from: { line: number; ch: number }, to: { line: number; ch: number }): boolean {
 		const fromLine = editor.getLine(from.line);
 		const toLine   = editor.getLine(to.line);
-		const inSourceTable = !this.isLivePreviewMode() && (
+		const inSourceTable = !this.isLivePreviewMode(editor) && (
 			this.isTableLineSourceMode(fromLine) ||
 			this.isTableLineSourceMode(toLine)
 		);
@@ -7362,7 +7467,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		if (!this.isValidRegionRangeOuter(editor, from, to)) return null;
 		const rawText = editor.getRange(from, to);
 		const fromLine = editor.getLine(from.line);
-		const inSourceTable = !this.isLivePreviewMode() && this.isTableLineSourceMode(fromLine);
+		const inSourceTable = !this.isLivePreviewMode(editor) && this.isTableLineSourceMode(fromLine);
 		return inSourceTable ? this.normalizeKillText(rawText) : rawText;
 	}
 
