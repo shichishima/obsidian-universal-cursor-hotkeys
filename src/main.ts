@@ -1968,11 +1968,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
 		// Canvas file-node (and any other "controlled" embed) has no
 		// MarkdownView at all -- fall back to finding the lone editor in
-		// the title's own document directly. getFirstBodyLine()'s own
-		// frontmatter-position lookup stays MarkdownView-only below (a
-		// separate, not-yet-fixed gap for Canvas), so this only restores
-		// the plain "escape straight into the body" case, not landing on
-		// a Properties heading first.
+		// the title's own document directly. getFirstBodyLine(editor)
+		// resolves frontmatter position from the editor's own CM6 state
+		// in this case too, so landing on the Properties heading below
+		// works the same as the MarkdownView case.
 		//
 		// Known gap, confirmed live, not fixed here: if the body has
 		// never been interacted with at all (title entered directly,
@@ -1994,13 +1993,13 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 
 		// Checking mere DOM presence isn't enough — heading/Add-button
 		// exist (hidden) even for a note with no frontmatter at all.
-		const heading = (view && this.getFirstBodyLine() > 0)
+		const heading = (this.getFirstBodyLine(editor) > 0)
 			? container.querySelector<HTMLElement>(PROPERTY_HEADING_SELECTOR)
 			: null;
 		if (heading && heading.offsetParent !== null) {
 			this.titleGoalX = null; // leaving the title; title-local goal has no meaning inside Properties
 			const cmForGoal = editor.cm;
-			const firstLineCoordsForGoal = cmForGoal.coordsAtPos(editor.posToOffset({ line: this.getFirstBodyLine(), ch: 0 }));
+			const firstLineCoordsForGoal = cmForGoal.coordsAtPos(editor.posToOffset({ line: this.getFirstBodyLine(editor), ch: 0 }));
 			if (firstLineCoordsForGoal) {
 				const titleStartXForGoal = titleEl.getBoundingClientRect().left;
 				this.propertyGoalX = goalX - titleStartXForGoal + firstLineCoordsForGoal.left;
@@ -2014,7 +2013,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		}
 
 		const cm = editor.cm;
-		const firstLineCoords = cm.coordsAtPos(editor.posToOffset({ line: this.getFirstBodyLine(), ch: 0 }));
+		const firstLineCoords = cm.coordsAtPos(editor.posToOffset({ line: this.getFirstBodyLine(editor), ch: 0 }));
 		if (!firstLineCoords) return;
 		const targetY = (firstLineCoords.top + firstLineCoords.bottom) / 2;
 
@@ -2077,16 +2076,26 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// hardcoded 0 (confirmed by a real titleCrossingFrontmatter.e2e.ts
 	// failure without it: Ctrl-P at the body's true first line did
 	// nothing at all, since cursor.line !== 0 there).
-	// NOTE: still MarkdownView-based (getActiveViewOfType), unlike
-	// isLivePreviewMode's own editor-based fix below -- most of this
-	// function's own callers only have a title/Properties DOM element in
-	// hand, not yet an editor to pass through. Title<->body crossing on
-	// a Canvas file-node is a known, separate, NOT-yet-fixed gap; left
-	// as-is rather than redesigned here.
-	private getFirstBodyLine(): number {
+	// Accepts an optional editor for the Canvas file-node case (no
+	// MarkdownView at all) -- app.workspace.getActiveFile() tracks the
+	// active LEAF (the .canvas file itself for a Canvas tab), not
+	// whichever note happens to be open inside one of its cards, so it
+	// can't be reused there. editorInfoField (same public StateField
+	// resolveFocusedEditor already reads) gives the real file straight
+	// off the editor's own CM6 state instead. Callers that only have a
+	// title/Properties DOM element in hand, not yet an editor, still
+	// fall through to 0 (assume no frontmatter) -- a narrower version of
+	// the same gap, not fixed here.
+	private getFirstBodyLine(editor?: Editor): number {
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-		if (!view || view.getMode() !== "source" || view.getState().source) return 0;
-		const file = this.app.workspace.getActiveFile();
+		if (view) {
+			if (view.getMode() !== "source" || view.getState().source) return 0;
+			const file = this.app.workspace.getActiveFile();
+			const fmPos = file ? this.app.metadataCache.getFileCache(file)?.frontmatterPosition : undefined;
+			return fmPos ? fmPos.end.line + 1 : 0;
+		}
+		if (!editor?.cm || !editor.cm.state.field(editorLivePreviewField, false)) return 0;
+		const file = editor.cm.state.field(editorInfoField, false)?.file;
 		const fmPos = file ? this.app.metadataCache.getFileCache(file)?.frontmatterPosition : undefined;
 		return fmPos ? fmPos.end.line + 1 : 0;
 	}
@@ -2470,12 +2479,17 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// that case.
 	private escapeUpFromBodyToTitleOrProperties(editor: Editor, targetX: number) {
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-		const hasFrontmatter = this.getFirstBodyLine() > 0;
+		// Canvas file-node has no MarkdownView -- title/body/Properties
+		// all share editor.cm.dom's own document there (confirmed live,
+		// same as escapeUpToTitle's own fallback), so that's the right
+		// scope to search when view is absent.
+		const container: ParentNode = view?.containerEl ?? editor.cm.dom.ownerDocument;
+		const hasFrontmatter = this.getFirstBodyLine(editor) > 0;
 		const addButton = hasFrontmatter
-			? view?.containerEl.querySelector<HTMLElement>(PROPERTY_ADD_BUTTON_SELECTOR)
+			? container.querySelector<HTMLElement>(PROPERTY_ADD_BUTTON_SELECTOR)
 			: null;
 		const heading = hasFrontmatter
-			? view?.containerEl.querySelector<HTMLElement>(PROPERTY_HEADING_SELECTOR)
+			? container.querySelector<HTMLElement>(PROPERTY_HEADING_SELECTOR)
 			: null;
 		if (addButton && addButton.offsetParent !== null) {
 			this.propertyGoalX = targetX;
@@ -2962,10 +2976,14 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// Add-button) -- rows are plain DOM siblings within their own shared
 	// container (confirmed live), so previous/nextElementSibling is enough.
 	private propertyRowMoveUp(el: HTMLElement) {
+		// Canvas file-node has no MarkdownView -- the Properties panel
+		// lives in el's own document there, same fallback shape as
+		// titleMoveLineOrEscapeToBody's own container resolution.
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		const container: ParentNode = view?.containerEl ?? el.ownerDocument;
 		if (el.matches(PROPERTY_ADD_BUTTON_SELECTOR)) {
-			const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-			const rows = view?.containerEl.querySelectorAll(PROPERTY_ROW_SELECTOR);
-			(rows?.[rows.length - 1] as HTMLElement | undefined)?.focus();
+			const rows = container.querySelectorAll(PROPERTY_ROW_SELECTOR);
+			(rows[rows.length - 1] as HTMLElement | undefined)?.focus();
 			return;
 		}
 		const prevRow = el.previousElementSibling as HTMLElement | null;
@@ -2973,8 +2991,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			prevRow.focus();
 			return;
 		}
-		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-		view?.containerEl.querySelector<HTMLElement>(PROPERTY_HEADING_SELECTOR)?.focus();
+		container.querySelector<HTMLElement>(PROPERTY_HEADING_SELECTOR)?.focus();
 	}
 
 	private propertyRowMoveDown(el: HTMLElement) {
@@ -2984,7 +3001,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			return;
 		}
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-		view?.containerEl.querySelector<HTMLElement>(PROPERTY_ADD_BUTTON_SELECTOR)?.focus();
+		const container: ParentNode = view?.containerEl ?? el.ownerDocument;
+		container.querySelector<HTMLElement>(PROPERTY_ADD_BUTTON_SELECTOR)?.focus();
 	}
 
 	// Ctrl-P/N's own dispatcher once we already know focus is somewhere
@@ -3022,9 +3040,13 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const doc = title.ownerDocument;
 		const sel = doc.getSelection();
 
-		if (this.propertyGoalX != null && view) {
-			const cm = view.editor.cm;
-			const bodyLineStartX = cm.coordsAtPos(view.editor.posToOffset({ line: this.getFirstBodyLine(), ch: 0 }))?.left;
+		// Canvas file-node has no MarkdownView -- fall back to the lone
+		// editor in the heading's own document, same shape as
+		// titleMoveLineOrEscapeToBody's own escape-to-body direction.
+		const editor = view?.editor ?? findEditorInDocument(heading.ownerDocument);
+		if (this.propertyGoalX != null && editor) {
+			const cm = editor.cm;
+			const bodyLineStartX = cm.coordsAtPos(editor.posToOffset({ line: this.getFirstBodyLine(editor), ch: 0 }))?.left;
 			const titleStartX = title.getBoundingClientRect().left;
 			const adjustedX = bodyLineStartX != null ? this.propertyGoalX - bodyLineStartX + titleStartX : this.propertyGoalX;
 			this.propertyGoalX = null;
@@ -3062,9 +3084,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// propertyGoalX.
 	private propertyHeadingCtrlN(heading: HTMLElement) {
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-		const addButton = view?.containerEl.querySelector<HTMLElement>(PROPERTY_ADD_BUTTON_SELECTOR);
+		const container: ParentNode = view?.containerEl ?? heading.ownerDocument;
+		const addButton = container.querySelector<HTMLElement>(PROPERTY_ADD_BUTTON_SELECTOR);
 		if (addButton && addButton.offsetParent !== null) {
-			const firstRow = view?.containerEl.querySelector<HTMLElement>(PROPERTY_ROW_SELECTOR);
+			const firstRow = container.querySelector<HTMLElement>(PROPERTY_ROW_SELECTOR);
 			if (firstRow) {
 				firstRow.focus();
 				return;
@@ -3082,12 +3105,16 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// preserved goal.
 	private propertyAddButtonEscapeToBody(addButton: HTMLElement) {
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-		if (this.propertyGoalX == null || !view) {
+		// Canvas file-node has no MarkdownView -- fall back to the lone
+		// editor in the Add-button's own document, same shape as
+		// titleMoveLineOrEscapeToBody's own escape-to-body direction.
+		const editor = view?.editor ?? findEditorInDocument(addButton.ownerDocument);
+		if (this.propertyGoalX == null || !editor) {
 			addButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
 			return;
 		}
-		const cm = view.editor.cm;
-		const firstLineCoords = cm.coordsAtPos(view.editor.posToOffset({ line: this.getFirstBodyLine(), ch: 0 }));
+		const cm = editor.cm;
+		const firstLineCoords = cm.coordsAtPos(editor.posToOffset({ line: this.getFirstBodyLine(editor), ch: 0 }));
 		if (!firstLineCoords) {
 			addButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
 			return;
@@ -3097,7 +3124,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		this.propertyGoalX = null;
 		const pos = cm.posAtCoords({ x: targetX, y: targetY }, false);
 		if (pos == null) {
-			view.editor.focus();
+			editor.focus();
 			return;
 		}
 		const rect = cm.contentDOM.getBoundingClientRect();
@@ -3116,7 +3143,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		// CURRENTLY holds) — calling it before dispatch() paints the
 		// body's stale/default selection first, which the
 		// getBoundingClientRect() read above forces the browser to flush.
-		view.editor.focus();
+		editor.focus();
 	}
 
 	// Wrapper: see reconcileSecondaryRangesAfterTableCrossing's own doc
@@ -3592,7 +3619,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private moveCursorUpImpl(editor: Editor) {
 		const cursor = editor.getCursor();
 
-		const firstBodyLine = this.getFirstBodyLine();
+		const firstBodyLine = this.getFirstBodyLine(editor);
 		if (cursor.line === firstBodyLine || !this.isLivePreviewMode(editor)) {
 			const cm = editor.cm;
 			const beforeCoords = cursor.line === firstBodyLine ? cm?.coordsAtPos(editor.posToOffset(cursor)) : null;
@@ -5416,7 +5443,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const basesContainer = el.closest<HTMLElement>(BASES_TABLE_CONTAINER_SELECTOR);
 		if (basesContainer) { this.recenterBases(basesContainer); return; }
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-		const cm = view?.editor.cm;
+		const cm = (view?.editor ?? findEditorInDocument(el.ownerDocument))?.cm;
 		if (!cm) return;
 		this.scrollElementToY(cm, el, cm.scrollDOM.clientHeight / 2);
 	}
@@ -5425,7 +5452,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const basesContainer = el.closest<HTMLElement>(BASES_TABLE_CONTAINER_SELECTOR);
 		if (basesContainer) { this.recenterTopBottomBases(basesContainer); return; }
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-		const cm = view?.editor.cm;
+		const cm = (view?.editor ?? findEditorInDocument(el.ownerDocument))?.cm;
 		if (!cm) return;
 		const h = cm.scrollDOM.clientHeight;
 		const margin = this.RECENTER_TOP_BOTTOM_MARGIN_LINES * cm.defaultLineHeight;
