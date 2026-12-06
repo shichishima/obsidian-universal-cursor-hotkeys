@@ -5219,3 +5219,78 @@ afterward. All 13 pre-existing yank-pop tests
 (`yankPop.e2e.ts`/`yankPopTitleProperty.e2e.ts`/`yankPopPill.e2e.ts`/
 `yankPopBases.e2e.ts`) plus these 3 new ones pass; `propertyPillYankPop`
 intentionally has no equivalent test, matching the code decision above.
+
+## Canvas text cards / file-node embeds (feat/canvas-active-editor-step0)
+
+0.15.0's own "more Universal" scope: a Canvas file-node (a whole note
+embedded as a card) renders its ENTIRE content -- title, Properties
+panel, AND body -- inside one same-origin sandboxed `<iframe
+class="embed-iframe is-controlled">`; a Canvas text card's body renders
+the same way. With no `MarkdownView` ever existing for either, every
+function that used to read `view?.containerEl`/`view.editor`/
+`getActiveViewOfType(MarkdownView)` directly (the matrix dispatcher's
+own surface-detection, `isLivePreviewMode()`/`isSourceModeTableLine()`,
+title<->body escape, the full Properties panel's own heading<->rows<->
+Add-button navigation, `getFirstBodyLine()`) silently no-opped or fell
+through to stale/wrong state until each was given a container/editor
+fallback -- fixed across 3 commits on this branch, manually verified
+live, then regression-tested here.
+
+wdio can't reliably automate "double-click a Canvas node to enter edit
+mode, then click a specific cell" -- `document.activeElement` kept
+landing on `BODY`, real clicks not landing, confirmed after many
+attempts across this branch's own investigation (see
+`project_canvas_step0_implementation`/`project_native_cursor_canvas_
+table_lag` memory). Both specs below instead drive Canvas's own node
+API directly (`canvas.createTextNode({..., focus: true})` /
+`canvas.createFileNode(...)` + `node.attach()`/`node.render()`/
+`node.startEditing()`), which lands a real, focused CM6 editor
+synchronously (file-node needs a short `waitUntil` poll for its
+embed's `child.editor` to actually mount; text-node doesn't). Reading
+state and dispatching keys then goes through `node.child.editor`
+directly (a real Obsidian `Editor`, confirmed present on both node
+types) and `node.child.editor.cm.dom.ownerDocument` (the same `editor.
+cm.dom.ownerDocument` scope this branch's own Canvas fallbacks search)
+-- the exact same synthetic-`KeyboardEvent`-dispatch technique already
+used for the title field in `titleCrossingShort.e2e.ts`, just scoped to
+a Canvas node's own child instead of a `MarkdownView`.
+
+Only a small, targeted set of specs was added (not a full-suite redirect
+into Canvas) -- most commands are pure CM6/Editor API with no
+View-type branching and would be unaffected either way; only the
+commands that actually branch on View type needed Canvas-specific
+coverage. Mirrors the already-established `excalidrawSetMarkMouseExit.
+e2e.ts` precedent (one or two small targeted spec files, not a parallel
+copy of the whole suite).
+
+✅ `canvasTextCardTableCrossing.e2e.ts` (1): Ctrl-N from the blank line
+directly above a Live-Preview table inside a Canvas TEXT card lands
+inside the table's header row (`inTableCell: true`, correct line),
+not jumping clean over it -- the exact symptom `isLivePreviewMode()`'s
+own Canvas-unaware `getActiveViewOfType(MarkdownView)` check used to
+produce (permanently `false` for Canvas, since no `MarkdownView`
+exists there, falling through to plain `goDown`, which treats the
+whole Live Preview table widget as one collapsed line).
+
+✅ `canvasFileNodeNavigation.e2e.ts` (2): full round trip through a
+Canvas FILE-NODE embed's title <-> Properties heading <-> the one
+property row <-> Add-button <-> body, both directions (Ctrl-N down,
+Ctrl-P up). A single-row fixture is deliberate: with only one row,
+native ArrowUp/ArrowDown fallback from it always has exactly one
+correct next stop (heading or Add-button respectively), so the
+sequence has no branching to account for. The note's own filename is
+kept short (`CFN.md`) on purpose -- a longer one wraps to a second
+visual line inside a Canvas file-node's comparatively narrow card
+width, and `titleMoveLineOrEscapeToBody`'s own (correct, non-Canvas-
+specific) "move within a wrapped title first" behavior would otherwise
+swallow the first Ctrl-N press instead of escaping to the heading.
+Frontmatter delimiter lines count as real document lines in CM6's own
+numbering (`---`/`foo: bar`/`---` = lines 0-2), so the body's real
+first line is absolute line 3, not 0 -- both tests explicitly use line
+3, matching `getFirstBodyLine(editor)`'s own frontmatter-position
+lookup exactly rather than assuming line 0.
+
+Both specs pass in isolation. Full E2E suite run pending (see below).
+
+`npx wdio run ./tests/e2e/wdio.conf.mts --spec ./tests/e2e/specs/canvasTextCardTableCrossing.e2e.ts`
+`npx wdio run ./tests/e2e/wdio.conf.mts --spec ./tests/e2e/specs/canvasFileNodeNavigation.e2e.ts`
