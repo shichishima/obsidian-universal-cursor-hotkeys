@@ -5294,3 +5294,85 @@ Both specs pass in isolation. Full E2E suite run pending (see below).
 
 `npx wdio run ./tests/e2e/wdio.conf.mts --spec ./tests/e2e/specs/canvasTextCardTableCrossing.e2e.ts`
 `npx wdio run ./tests/e2e/wdio.conf.mts --spec ./tests/e2e/specs/canvasFileNodeNavigation.e2e.ts`
+
+## ③ case-A evacuation: Bases self-collision/native-key delegation, fully fixed (feat/key-upgrade-evacuation)
+
+0.15.0's remaining ③ scope, narrowed to "case A" only (an already-known/
+confirmed matrix surface, `basesTableContainer`) per the user's own
+decision -- the broader "unknown surface" catch-all and the clipboard
+guard-list carve-out were deferred to a later release (0.15.1
+candidate). Four previously confirmed-unfixable (or simply unfixed)
+Bases collisions all turned out to share the exact same resolution:
+
+`isKeyBoundToCommand` (generalized from the old, cursor-up/down-only,
+Arrow-only `isBareArrowKeyUpgradeSelfBound`) detects whether the
+colliding key is self-bound to the SAME command currently asking.
+`redispatchWithEvacuation` resolves the self-bound case by
+momentarily un-registering that command's own binding via
+`hm.setHotkeys(fullId, [])` (confirmed, via a direct decompile of
+Obsidian 1.16.0's own `HotkeyManager`, to be purely in-memory --
+`setHotkeys`/`removeHotkeys` never call `save()` internally, and no
+other code path in Obsidian's core ever calls `save()` except the
+Hotkeys settings tab's own UI handlers, each pairing it with its own
+explicit call), redispatching a fresh synthetic `KeyboardEvent` at the
+target element, then restoring the original binding -- all
+synchronously within one `checkCallback` invocation, so the window
+where the key is genuinely unbound never outlives this call and isn't
+observable from the Hotkeys settings panel. `nativeKeyFallback`
+(renamed from the Arrow-only `propertyNativeArrowFallback`, now takes
+any `string` key) handles the NOT-self-bound case exactly as before --
+a plain redispatch, no evacuation needed.
+
+- **Set-mark (Ctrl-Space) vs. Bases' native "select column"**: was
+  confirmed, deterministic, root-caused bug (previously mislabeled as
+  one of this suite's "flaky" specs -- see the 2026-11-29 correction
+  section below), not fixable by a plain `checkCallback` cell since
+  `false`'s return value during real dispatch is never read. Now fixed
+  via `redispatchWithEvacuation` (always self-colliding by
+  construction, since Ctrl-Space has no separate QSA-vs-native-key
+  distinction). ✅ `basesSetMarkSelectColumn.e2e.ts` (1)/(2) both now
+  pass -- the SAME assertions that were already written for the
+  intended fixed behavior, confirmed green with no change needed to
+  either test body.
+- **Home/End vs. Bases' native "jump to first/last column"**: two
+  sub-cases. Ctrl-A/E (QSA alias) was never self-colliding (Bases only
+  acts on the bare key) but had no delegation attempt at all beyond a
+  plain `false` cell -- now reaches Bases via a plain `nativeKeyFallback`
+  redispatch. A bare Home/End Key Upgrade IS always self-colliding --
+  now fixed via evacuation, same as Set-mark. ✅
+  `basesHomeEndColumnJump.e2e.ts` rewritten: (1) confirms Ctrl-A/E jump
+  to the first/last column; (2) new coverage for the previously-
+  untested bare-Home/End self-collision case, confirming the same
+  first/last-column jump via evacuation.
+- **Page Up/Down vs. Bases' native page-scroll**: always self-
+  colliding, same shape as Set-mark (no separate alias). Previously a
+  `false` cell with an explicit "architecturally unfixable" comment --
+  that framing is now wrong, fixed via evacuation. ✅
+  `basesPageUpDownCollision.e2e.ts` (1) rewritten with 20 data rows and
+  a real active-row-index assertion (PageDown saturates at the last
+  row); (2)'s host-note-corruption regression coverage is unaffected,
+  unchanged.
+- **ArrowUp/Down/Left/Right Key Upgrade self-collision**: previously a
+  safe no-op (dispatch skipped outright when self-bound) for up/down
+  only -- left/right had NO self-collision guard at all (found during
+  this session, not previously known), reproducing the identical
+  no-op symptom. Both now fixed via evacuation, uniformly across all
+  four directions. ✅ `basesArrowKeyUpgradeSelfCollision.e2e.ts`
+  rewritten: asserts the active cell actually moves in all 4
+  directions (not just "doesn't crash"), and confirms evacuation's own
+  redispatch does NOT re-enter `checkCallback` (`callCount` stays 1).
+
+Not in this branch's scope (deferred, per the user's own 0.15.0/0.15.1
+split): the generic "no known surface matched" catch-all (Excalidraw's
+canvas arrow-nudge/Delete, Command-Palette/suggester-family Ctrl-N/P),
+and a clipboard-operation guard-list carve-out (scope-push, not
+evacuation, since a redispatched event can never satisfy the
+clipboard-API trusted-gesture requirement regardless of evacuation).
+Also out of scope: `cursor-left`/`cursor-right`'s `propertyRow`/
+`propertyHeading`/`propertyAddButton`/`propertyMultiPill` cells still
+have no self-collision guard of their own (same gap as their
+`basesTableContainer` cell had before this branch) -- found during
+this investigation but left for a future branch, since Properties'
+own Left/Right semantics ("enter edit mode," not "step to a sibling")
+need their own separate design, not an assumed copy of the Up/Down
+fix.

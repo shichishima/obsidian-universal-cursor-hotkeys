@@ -33,21 +33,18 @@ import { describe, it, after } from 'mocha'
 // ahead of the generic editor fallback -- same shape as Set-mark's own
 // Ctrl-Space fix.
 //
-// What that fix does NOT do: restore Bases' own native page-scroll.
-// Confirmed live via a document-level capturing `keydown` probe, in
-// BOTH the standalone and embedded case: once a bare Page Up/Down is
-// registered to ANY command via a Key Upgrade, the real physical
-// keypress never becomes a DOM `keydown` event at all -- the exact
-// same architectural wall already confirmed unfixable for bare
-// Home/End (a direct `app.js` read confirms Bases' own Page Up/Down
-// handling shares the identical keydown function, the identical bare-
-// key-only gate, and the identical private `this.activeCell`/
-// `this.selection` state as ArrowUp/Down and Home/End -- it steps by a
-// page's worth of rows instead of one, nothing else differs). So
-// returning `false` here only stops this plugin from corrupting the
-// host body; it can never make the real key reach Bases' own listener,
-// which never sees it either way, in either Bases context.
-describe('Bases table view: Page Up/Down no longer corrupts the host note when embedded; native paging remains unfixable', function () {
+// Restoring Bases' own native page-scroll (2026-12-07): `basesTableContainer`'s
+// cell now calls `redispatchWithEvacuation('page-down'/'page-up', el)`
+// instead of returning `false`. Since Page Up/Down has no separate
+// QSA-vs-native-key distinction (whatever's bound to it IS the native
+// key Bases watches for), this is always the self-colliding case --
+// the cell temporarily un-registers the command's own binding
+// in-memory, redispatches a fresh synthetic PageUp/PageDown at the
+// container, then restores it, all synchronously within one
+// checkCallback invocation (never persisted to hotkeys.json -- see
+// HotkeyManagerLike's own comment in main.ts). Test (1) below now
+// asserts the active cell actually lands on the last row.
+describe('Bases table view: Page Up/Down no longer corrupts the host note when embedded; native paging now works too', function () {
 	const createdPaths: string[] = []
 
 	after(async function () {
@@ -65,8 +62,8 @@ describe('Bases table view: Page Up/Down no longer corrupts the host note when e
 		}, createdPaths)
 	})
 
-	it('(1) standalone Bases tab: bare PageDown Key Upgrade is a safe no-op (not fixed, but not broken either)', async function () {
-		const notePaths = ['BasesPageUpDownNote1.md', 'BasesPageUpDownNote2.md']
+	it('(1) standalone Bases tab: bare PageDown Key Upgrade now reaches Bases\' own native page-scroll', async function () {
+		const notePaths = Array.from({ length: 20 }, (_, i) => `BasesPageUpDownNote${i}.md`)
 		const basePath = 'BasesPageUpDownStandalone.base'
 		createdPaths.push(...notePaths, basePath)
 
@@ -81,8 +78,9 @@ describe('Bases table view: Page Up/Down no longer corrupts the host note when e
 				const existing = app.vault.getFileByPath(p)
 				if (existing) await app.vault.delete(existing)
 			}
-			await app.vault.create(notePaths2[0], `---\nmyText: a\n---\nbody1\n`)
-			await app.vault.create(notePaths2[1], `---\nmyText: b\n---\nbody2\n`)
+			for (let i = 0; i < notePaths2.length; i++) {
+				await app.vault.create(notePaths2[i], `---\nmyText: row${i}\n---\nbody${i}\n`)
+			}
 			const baseFile = await app.vault.create(basePath2, `filters:\n  file.name.contains("BasesPageUpDownNote")\nviews:\n  - type: table\n    name: Table\n    order:\n      - file.name\n      - myText\n`)
 			await app.workspace.getLeaf(true).openFile(baseFile)
 		}, { notePaths2: notePaths, basePath2: basePath })
@@ -96,20 +94,49 @@ describe('Bases table view: Page Up/Down no longer corrupts the host note when e
 		await browser.keys(['Escape'])
 		await browser.pause(200)
 
+		// Momentarily re-enters editing mode (Enter) to read which row is
+		// active via activeElement, then returns to cell-selection mode
+		// (Escape, Escape) -- same technique as
+		// basesArrowKeyUpgradeSelfCollision.e2e.ts's own activeCellInfo.
+		async function activeRowIndex() {
+			await browser.keys(['Enter'])
+			await browser.pause(300)
+			const result = await browser.executeObsidian(({ app }) => {
+				const leaf = app.workspace.getLeavesOfType('bases')[0]
+				const container = leaf?.view?.containerEl as HTMLElement
+				const active = container.ownerDocument.activeElement as HTMLElement | null
+				const cellWrap = active?.closest?.('[data-property]') as HTMLElement | null
+				const rowEl = cellWrap?.closest('.bases-tr') as HTMLElement | null
+				const rows = Array.from(container.querySelectorAll('.bases-tr')) as HTMLElement[]
+				return { rowIndex: rowEl ? rows.indexOf(rowEl) : -1, lastRowIndex: rows.length - 1 }
+			})
+			await browser.keys(['Escape'])
+			await browser.pause(150)
+			await browser.keys(['Escape'])
+			await browser.pause(150)
+			return result
+		}
+
+		// .bases-tr:nth-of-type(1) is the first DATA row -- the header row
+		// occupies array index 0, so this lands at rowIndex 1 (same
+		// off-by-one convention basesArrowKeyUpgradeSelfCollision.e2e.ts's
+		// own activeCellInfo relies on).
+		const before = await activeRowIndex()
+		await expect(before.rowIndex).toBe(1)
+
 		let threw = false
 		try {
 			await browser.keys(['PageDown'])
 		} catch (e) {
 			threw = true
 		}
-		await browser.pause(300)
+		await browser.pause(400)
 		await expect(threw).toBe(false)
 
-		// No assertion on the active cell actually moving -- confirmed
-		// architecturally unfixable, documented above. This test only
-		// guards against a crash/exception, matching this project's
-		// convention for a confirmed-unfixable gap (propertyCtrlG.e2e.ts
-		// (7), propertyNameEdit.e2e.ts (12)).
+		// With only 20 data rows, a real PageDown's "page" exceeds the
+		// whole table, so it saturates at the last row -- confirmed live.
+		const after = await activeRowIndex()
+		await expect(after.rowIndex).toBe(after.lastRowIndex)
 	})
 
 	it('(2) Bases embedded in a note: PageDown no longer moves the HOST note\'s own cursor while focus is on the Bases table', async function () {
