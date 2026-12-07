@@ -1,4 +1,4 @@
-import { Editor, Plugin, MarkdownView, editorInfoField, editorLivePreviewField } from 'obsidian';
+import { Editor, Plugin, MarkdownView, Platform, editorInfoField, editorLivePreviewField } from 'obsidian';
 import { UniversalCursorHotkeysSettingTab, DisplacedCommand } from './settings';
 import { VimSupport } from './vim-support';
 import { InCellLineInfo, getCellBounds, getStartOfCellContent, getEndOfCellContent,
@@ -366,12 +366,19 @@ declare module "obsidian" {
 }
 
 
-// Minimal shape for Obsidian's private app.hotkeyManager, just the one
-// method isBareArrowKeyUpgradeSelfBound reads — avoids an `any` cast
-// (and the no-unsafe-* lint family it triggers) while still reaching
-// this undocumented API.
+// Minimal shape for Obsidian's private app.hotkeyManager — avoids an
+// `any` cast (and the no-unsafe-* lint family it triggers) while still
+// reaching this undocumented API. setHotkeys is read-modify-write only
+// against in-memory state: confirmed via a direct decompile of
+// Obsidian 1.16.0's own HotkeyManager that it never calls its own
+// save() internally (3 lines: assign, flip `baked`, re-render the
+// desktop menu bar) — only the Hotkeys settings tab's own UI handlers
+// ever call save(), always as a separate, explicit statement. This is
+// what makes redispatchWithEvacuation below safe to call on every
+// matching keypress without ever touching hotkeys.json.
 interface HotkeyManagerLike {
 	getHotkeys(commandId: string): { modifiers: string[]; key: string }[] | undefined;
+	setHotkeys(commandId: string, hotkeys: { modifiers: string[]; key: string }[]): void;
 }
 
 interface UniversalCursorHotkeysSettings {
@@ -635,7 +642,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private _nativeSelAnchorOffset = 0;
 	private _nativeInputAnchor: number | null = null;
 
-	// Guards propertyNativeArrowFallback's own synthetic dispatch against
+	// Guards nativeKeyFallback's own synthetic dispatch against
 	// re-entering this SAME checkCallback: a Key Upgrade can bind the exact
 	// bare Arrow key this dispatch uses to the SAME cursor-up/down command
 	// (e.g. the "Column-aware" Key Upgrade), and Obsidian's own Keymap
@@ -707,15 +714,15 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				plainInput: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, false),
 				// Bases' cell-selection-mode bare Home/End ("jump to first/
 				// last column") is a plain addEventListener('keydown', ...)
-				// on .bases-table-container, not an Obsidian command --
-				// returning false lets a real Ctrl-A/E keypress reach it
-				// untouched. Does NOT fix the bare-Home/End-via-Key-Upgrade
-				// case though: confirmed live that once a bare key is bound
-				// to ANY command, the physical keypress never becomes a DOM
-				// keydown event at all -- a confirmed, unfixable
-				// architectural wall, not a gap left for later. See
-				// tests/E2E.md's "Bases native-shortcut collisions" section.
-				basesTableContainer: false,
+				// on .bases-table-container, not an Obsidian command. When
+				// Ctrl-A triggered this with no bare-Home Key Upgrade active,
+				// 'Home' is unclaimed and a plain redispatch reaches it
+				// directly; when a bare-Home Key Upgrade IS also bound to
+				// this command, that redispatch would just re-intercept
+				// itself, so evacuate first (see redispatchWithEvacuation's
+				// own comment). See tests/E2E.md's "Bases native-shortcut
+				// collisions" section.
+				basesTableContainer: el => { if (this.isKeyBoundToCommand('cursor-home', [], 'Home')) this.redispatchWithEvacuation('cursor-home', el); else this.nativeKeyFallback(el, 'Home'); },
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorHome(editor); },
 			},
 			'cursor-end': {
@@ -726,7 +733,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyKey: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, true),
 				plainTextarea: el => this.plainTextareaMoveToLineBoundary(el as HTMLTextAreaElement, true),
 				plainInput: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, true),
-				basesTableContainer: false, // see cursor-home's own identical cell above
+				// See cursor-home's own identical basesTableContainer cell above.
+				basesTableContainer: el => { if (this.isKeyBoundToCommand('cursor-end', [], 'End')) this.redispatchWithEvacuation('cursor-end', el); else this.nativeKeyFallback(el, 'End'); },
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorEnd(editor); },
 			},
 			'cursor-up': {
@@ -740,20 +748,21 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				plainTextarea: el => this.plainTextareaMoveLine(el as HTMLTextAreaElement, false),
 				plainInput: true, // always single-line -- no vertical concept, same as propertyKey/propertyDate above
 				propertyHeading: el => this.propertyHeadingEscapeToTitle(el),
-				// isBareArrowKeyUpgradeSelfBound guards against self-collision:
-				// if a Key Upgrade binds this exact bare key to this exact
-				// command, dispatching a synthetic ArrowUp would just
-				// re-intercept itself instead of reaching Obsidian's own
-				// native row-navigation listener -- move focus directly
-				// instead, replicating what native would have done.
-				propertyRow: el => { if (this.isBareArrowKeyUpgradeSelfBound('cursor-up')) this.propertyRowMoveUp(el); else this.propertyNativeArrowFallback(el, 'ArrowUp'); },
-				propertyAddButton: el => { if (this.isBareArrowKeyUpgradeSelfBound('cursor-up')) this.propertyRowMoveUp(el); else this.propertyNativeArrowFallback(el, 'ArrowUp'); },
+				// isKeyBoundToCommand guards against self-collision: if a Key
+				// Upgrade binds this exact bare key to this exact command,
+				// dispatching a synthetic ArrowUp would just re-intercept
+				// itself instead of reaching Obsidian's own native
+				// row-navigation listener -- move focus directly instead,
+				// replicating what native would have done.
+				propertyRow: el => { if (this.isKeyBoundToCommand('cursor-up', [], 'ArrowUp')) this.propertyRowMoveUp(el); else this.nativeKeyFallback(el, 'ArrowUp'); },
+				propertyAddButton: el => { if (this.isKeyBoundToCommand('cursor-up', [], 'ArrowUp')) this.propertyRowMoveUp(el); else this.nativeKeyFallback(el, 'ArrowUp'); },
 				// Same self-collision risk as propertyRow above, but Bases'
 				// own active-cell state is private/internal with no public
-				// API and no manual replacement available -- skip the
-				// dispatch outright when self-bound (no-op) rather than a
-				// guessed .focus() that could desync Bases' own rendering.
-				basesTableContainer: el => { if (!this.isBareArrowKeyUpgradeSelfBound('cursor-up')) this.propertyNativeArrowFallback(el, 'ArrowUp'); },
+				// API and no manual own-replica available -- unlike
+				// propertyRow above, use evacuation (temporarily un-register
+				// the colliding binding, redispatch, restore) to reach
+				// Bases' real native listener instead of giving up.
+				basesTableContainer: el => { if (this.isKeyBoundToCommand('cursor-up', [], 'ArrowUp')) this.redispatchWithEvacuation('cursor-up', el); else this.nativeKeyFallback(el, 'ArrowUp'); },
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorUp(editor); },
 			},
 			'cursor-down': {
@@ -768,8 +777,9 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				plainInput: true, // see cursor-up's own identical cell above
 				propertyHeading: el => this.propertyHeadingCtrlN(el),
 				propertyAddButton: el => this.propertyAddButtonEscapeToBody(el),
-				propertyRow: el => { if (this.isBareArrowKeyUpgradeSelfBound('cursor-down')) this.propertyRowMoveDown(el); else this.propertyNativeArrowFallback(el, 'ArrowDown'); },
-				basesTableContainer: el => { if (!this.isBareArrowKeyUpgradeSelfBound('cursor-down')) this.propertyNativeArrowFallback(el, 'ArrowDown'); },
+				propertyRow: el => { if (this.isKeyBoundToCommand('cursor-down', [], 'ArrowDown')) this.propertyRowMoveDown(el); else this.nativeKeyFallback(el, 'ArrowDown'); },
+				// See cursor-up's own identical basesTableContainer cell above.
+				basesTableContainer: el => { if (this.isKeyBoundToCommand('cursor-down', [], 'ArrowDown')) this.redispatchWithEvacuation('cursor-down', el); else this.nativeKeyFallback(el, 'ArrowDown'); },
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorDown(editor); },
 			},
 			'cursor-left': {
@@ -780,11 +790,15 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyDate: el => this.propertyMoveCharOrNoop(el, false),
 				propertyDatetime: el => this.propertyMoveCharOrNoop(el, false),
 				propertyKey: el => this.propertyKeyMoveChar(el as HTMLInputElement, false),
-				propertyHeading: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
-				propertyRow: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
-				propertyAddButton: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
-				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
-				basesTableContainer: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
+				propertyHeading: el => this.nativeKeyFallback(el, 'ArrowLeft'),
+				propertyRow: el => this.nativeKeyFallback(el, 'ArrowLeft'),
+				propertyAddButton: el => this.nativeKeyFallback(el, 'ArrowLeft'),
+				propertyMultiPill: el => this.nativeKeyFallback(el, 'ArrowLeft'),
+				// Unlike cursor-up/down's basesTableContainer cell, this one
+				// was never guarded against self-collision at all -- a bare
+				// Key Upgrade on ArrowLeft would have silently done nothing
+				// here before. Same evacuation fallback as cursor-up/down.
+				basesTableContainer: el => { if (this.isKeyBoundToCommand('cursor-left', [], 'ArrowLeft')) this.redispatchWithEvacuation('cursor-left', el); else this.nativeKeyFallback(el, 'ArrowLeft'); },
 				// Pure caret-index arithmetic (clamped to [0, el.value.length])
 				// -- unlike Home/End or cursor-up/down, char movement has no
 				// "which line" ambiguity: crossing a \n is just crossing one
@@ -803,20 +817,39 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyDate: el => this.propertyMoveCharOrNoop(el, true),
 				propertyDatetime: el => this.propertyMoveCharOrNoop(el, true),
 				propertyKey: el => this.propertyKeyMoveChar(el as HTMLInputElement, true),
-				propertyHeading: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
-				propertyRow: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
-				propertyAddButton: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
-				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
-				basesTableContainer: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
+				propertyHeading: el => this.nativeKeyFallback(el, 'ArrowRight'),
+				propertyRow: el => this.nativeKeyFallback(el, 'ArrowRight'),
+				propertyAddButton: el => this.nativeKeyFallback(el, 'ArrowRight'),
+				propertyMultiPill: el => this.nativeKeyFallback(el, 'ArrowRight'),
+				// See cursor-left's own identical basesTableContainer cell above.
+				basesTableContainer: el => { if (this.isKeyBoundToCommand('cursor-right', [], 'ArrowRight')) this.redispatchWithEvacuation('cursor-right', el); else this.nativeKeyFallback(el, 'ArrowRight'); },
 				// See cursor-left's own identical comment above.
 				plainTextarea: el => this.propertyKeyMoveChar(el as HTMLTextAreaElement, true),
 				plainInput: el => this.propertyKeyMoveChar(el as HTMLInputElement, true),
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorRight(editor); },
 			},
+			// Bases' own cell-selection-mode handler gates on bare keys only
+			// (`!event.metaKey&&!event.ctrlKey`, confirmed via app.js) --
+			// cursor-top/bottom's own Key Upgrade keys (Meta+Arrow on mac,
+			// Ctrl+Home/End on Windows) never match that gate, so there is
+			// no native Bases action to delegate to here at all (unlike
+			// Page-Up/Down/Home/End/Arrow above). Without a
+			// basesTableContainer cell at all, this row fell through to the
+			// generic `editor` fallback -- confirmed live that
+			// resolveFocusedEditor's own `app.workspace.activeEditor`
+			// fallback resolves to the HOST note's editor when Bases is
+			// embedded (`![[some.base]]`), moving the host's cursor to the
+			// buffer edge while the user is visibly focused on the Bases
+			// table -- the same host-corruption bug class Page-Up/Down had
+			// before its own fix. `false` here only stops that corruption;
+			// it does not (and cannot) restore any native Bases behavior.
 			'cursor-top': {
+				basesTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.jumpToBufferEdge(editor, false); },
 			},
 			'cursor-bottom': {
+				// See cursor-top's own identical basesTableContainer cell above.
+				basesTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.jumpToBufferEdge(editor, true); },
 			},
 			'word-right': {
@@ -825,7 +858,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: el => this.propertyMoveWordOrEscapeToPill(el, true),
 				propertyMultiInput: el => this.propertyMoveWordOrEscapeToPill(el, true),
 				propertyKey: el => this.propertyKeyMoveWord(el as HTMLInputElement, true),
-				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowRight'),
+				propertyMultiPill: el => this.nativeKeyFallback(el, 'ArrowRight'),
 				plainTextarea: el => this.propertyKeyMoveWord(el as HTMLTextAreaElement, true),
 				plainInput: el => this.propertyKeyMoveWord(el as HTMLInputElement, true),
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorWord(editor, true); },
@@ -836,7 +869,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: el => this.propertyMoveWordOrEscapeToPill(el, false),
 				propertyMultiInput: el => this.propertyMoveWordOrEscapeToPill(el, false),
 				propertyKey: el => this.propertyKeyMoveWord(el as HTMLInputElement, false),
-				propertyMultiPill: el => this.propertyNativeArrowFallback(el, 'ArrowLeft'),
+				propertyMultiPill: el => this.nativeKeyFallback(el, 'ArrowLeft'),
 				plainTextarea: el => this.propertyKeyMoveWord(el as HTMLTextAreaElement, false),
 				plainInput: el => this.propertyKeyMoveWord(el as HTMLInputElement, false),
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorWord(editor, false); },
@@ -1017,21 +1050,23 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiPill: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.yankPop(editor); },
 			},
-			// basesTableContainer: false here only stops this plugin from
-			// corrupting the HOST note's body when a Bases table is
-			// embedded (`![[some.base]]`) and focus is on its cell-
-			// selection container -- it can't restore Bases' own native
-			// page-scroll, since a bare Page Up/Down bound to ANY command
-			// never becomes a DOM keydown event at all once registered
-			// (same confirmed-unfixable wall as bare Home/End above). See
-			// tests/E2E.md's "Bases native-shortcut collisions" section.
+			// Bases' cell-selection-mode bare Page Up/Down ("scroll the
+			// table") is a plain addEventListener('keydown', ...) on
+			// .bases-table-container. Unlike cursor-up/down/left/right/home/
+			// end, this command has no separate QSA-style alias distinct
+			// from whatever physical key is bound to it -- that binding IS
+			// the native key Bases is already watching for, so it's always
+			// self-colliding whenever this cell is reached at all.
+			// redispatchWithEvacuation handles this directly, with no
+			// isKeyBoundToCommand check needed first. See tests/E2E.md's
+			// "Bases native-shortcut collisions" section.
 			'page-down': {
 				...ANY_ITEM_SELECTION_NOOP,
 				title: true,
 				propertyText: true,
 				propertyMultiInput: true,
 				propertyKey: true,
-				basesTableContainer: false,
+				basesTableContainer: el => this.redispatchWithEvacuation('page-down', el),
 				editor: editor => { if (this.isComposing(editor)) return; this.pageDown(editor); },
 			},
 			'page-up': {
@@ -1040,7 +1075,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: true,
 				propertyMultiInput: true,
 				propertyKey: true,
-				basesTableContainer: false,
+				// See page-down's own identical basesTableContainer cell above.
+				basesTableContainer: el => this.redispatchWithEvacuation('page-up', el),
 				editor: editor => { if (this.isComposing(editor)) return; this.pageUp(editor); },
 			},
 			'recenter': {
@@ -1084,25 +1120,16 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// Bases' cell-selection-mode Ctrl-Space ("select column") is
 				// NOT an Obsidian command at all -- a plain addEventListener
 				// ('keydown', ...) on .bases-table-container, gated on the
-				// REAL event's own defaultPrevented. Unlike the Properties
-				// row/heading/Add-button group above (where Ctrl-Space has
-				// no meaning), Bases DOES have a native action here -- but
-				// returning `false` does NOT actually let the real keydown
-				// reach it (re-confirmed 2026-11-29 against Obsidian 1.14.4
-				// AND 1.15.1's own HotkeyManager.executeCommand/onTrigger:
-				// checkCallback's true/false return during the real,
-				// non-checking dispatch is never read by any of this --
-				// once a baked hotkey matches, preventDefault() always
-				// fires regardless). This is CONFIRMED UNFIXABLE by a plain
-				// checkCallback cell, same architectural wall as bare
-				// Home/End and Page Up/Down above -- `false` is kept here
-				// only as "considered, not claimed" documentation, not
-				// because it changes dispatch behavior. See
-				// project_key_upgrades_qsa_delegation_architecture memory;
-				// basesSetMarkSelectColumn.e2e.ts's own 2 failures are this
-				// bug, not flakiness. Needs the (b') scope-push/strip-
-				// restore mechanism once that's built, not a code fix here.
-				basesTableContainer: false,
+				// REAL event's own defaultPrevented. A redispatched event
+				// starts with defaultPrevented:false, so this still reaches
+				// Bases' own listener correctly. Same self-collision shape
+				// as page-up/page-down above (no QSA-distinct alias --
+				// Ctrl-Space IS the native key Bases is watching for) --
+				// redispatchWithEvacuation needs no isKeyBoundToCommand
+				// check first, same reasoning. basesSetMarkSelectColumn.e2e.ts's
+				// own 2 failures were this bug, not flakiness -- see
+				// project_key_upgrades_qsa_delegation_architecture memory.
+				basesTableContainer: el => this.redispatchWithEvacuation('set-mark', el),
 				editor: editor => { if (this.isComposing(editor)) return; this.setMark(editor); },
 			},
 			// quitRefocus (focus the Bases container or the closest property
@@ -2942,7 +2969,12 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		return activeDocument.querySelectorAll('td.is-selected, th.is-selected').length >= 2;
 	}
 
-	private propertyNativeArrowFallback(el: HTMLElement, key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight') {
+	// Plain (non-evacuating) redispatch -- safe whenever `key` is NOT also
+	// separately bound to the SAME command as `commandId` reaching this
+	// (see isKeyBoundToCommand below). Widened from the original Arrow-
+	// only union to `string` so cursor-home/cursor-end's bare Home/End
+	// can reuse it too, not just cursor-up/down/left/right's bare Arrows.
+	private nativeKeyFallback(el: HTMLElement, key: string) {
 		this.suppressNativeArrowFallback = true;
 		try {
 			el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
@@ -2951,26 +2983,77 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		}
 	}
 
-	// A "Column-aware" Key Upgrade binds a bare Arrow key directly to this
-	// SAME cursor-up/cursor-down command (not just to Ctrl-N/P) -- in that
-	// case propertyNativeArrowFallback's own dispatch is self-defeating: it
-	// re-enters this exact command's checkCallback before reaching
-	// Obsidian's own native row-navigation listener at all (confirmed live;
-	// suppressNativeArrowFallback above only stops the resulting infinite
-	// recursion, it doesn't make the dispatch reach anywhere useful, since
-	// once ANY command claims a hotkey Obsidian's Keymap consumes it
-	// unconditionally regardless of a recursive call's own return value).
-	// Checked once per keypress, not cached -- Key Upgrades can be
-	// toggled live from Settings.
-	private isBareArrowKeyUpgradeSelfBound(commandId: 'cursor-up' | 'cursor-down'): boolean {
+	// A "Column-aware" Key Upgrade binds a bare Arrow/Home/End key directly
+	// to the SAME command whose checkCallback is asking (not just to its
+	// Ctrl-N/P/A/E-style QSA alias) -- in that case nativeKeyFallback's own
+	// dispatch is self-defeating: it re-enters this exact command's
+	// checkCallback before reaching Obsidian's own native row-navigation
+	// listener at all (confirmed live; suppressNativeArrowFallback above
+	// only stops the resulting infinite recursion, it doesn't make the
+	// dispatch reach anywhere useful, since once ANY command claims a
+	// hotkey Obsidian's Keymap consumes it unconditionally regardless of a
+	// recursive call's own return value). Generalized from the original
+	// cursor-up/down-only, Arrow-only check to any commandId x (modifiers,
+	// key) pair, so it also covers cursor-home/end and, via
+	// redispatchWithEvacuation below, page-up/page-down/set-mark (whose
+	// own bound key IS the fallback target, not a separate alias -- see
+	// that function's own comment). Checked once per keypress, not
+	// cached -- Key Upgrades/hotkeys can be changed live from Settings.
+	private isKeyBoundToCommand(commandId: string, modifiers: string[], key: string): boolean {
 		const hotkeyManager = (this.app as unknown as { hotkeyManager?: HotkeyManagerLike }).hotkeyManager;
 		const hotkeys = hotkeyManager?.getHotkeys(`${this.manifest.id}:${commandId}`);
-		const key = commandId === 'cursor-up' ? 'ArrowUp' : 'ArrowDown';
-		return !!hotkeys?.some(hk => hk.modifiers.length === 0 && hk.key === key);
+		const normalized = [...modifiers].sort().join(',');
+		return !!hotkeys?.some(hk => hk.key === key && [...hk.modifiers].sort().join(',') === normalized);
+	}
+
+	// The self-collision case nativeKeyFallback can't resolve on its own:
+	// commandId's OWN binding IS the exact key we need Bases' (or any
+	// other JS-listener-driven surface's) native handler to see. Since
+	// once bound Obsidian's Keymap swallows that key unconditionally
+	// (same dispatch-mechanism finding as everywhere else in this
+	// codebase), the only way a fresh redispatch of the SAME key can
+	// reach the native listener is to momentarily make Obsidian forget
+	// the binding exists, dispatch, then put it back -- all synchronously,
+	// so the window where it's genuinely unbound never outlives this one
+	// call (not observable from the Hotkeys settings panel, confirmed
+	// live against Obsidian 1.16.0's own setHotkeys/onTrigger/bake --
+	// see HotkeyManagerLike's own comment above). `commandId`'s own
+	// currently-bound hotkeys are redispatched as-is (not a fixed key
+	// like nativeKeyFallback's callers pass) because for page-up/
+	// page-down/set-mark there IS no separate "native key equivalent"
+	// distinct from whatever is actually bound -- that binding IS the
+	// physical key Bases' own listener is already watching for.
+	private redispatchWithEvacuation(commandId: string, el: HTMLElement) {
+		const hotkeyManager = (this.app as unknown as { hotkeyManager?: HotkeyManagerLike }).hotkeyManager;
+		const fullId = `${this.manifest.id}:${commandId}`;
+		const original = hotkeyManager?.getHotkeys(fullId);
+		if (!hotkeyManager || !original || original.length === 0) return;
+		const isMac = Platform.isMacOS || Platform.isIosApp; // same convention as settings.ts's isMacStyle
+		try {
+			hotkeyManager.setHotkeys(fullId, []);
+			for (const hk of original) {
+				// 'Mod' is Obsidian's own cross-platform alias -- it means
+				// Cmd/metaKey on macOS and Ctrl/ctrlKey everywhere else. An
+				// explicit 'Ctrl'/'Meta' entry (distinct from 'Mod') is left
+				// as the literal key it names, same as formatHotkey's own
+				// MAC_MOD lookup in settings.ts does for display.
+				el.dispatchEvent(new KeyboardEvent('keydown', {
+					key: hk.key,
+					ctrlKey: hk.modifiers.includes('Ctrl') || (hk.modifiers.includes('Mod') && !isMac),
+					metaKey: hk.modifiers.includes('Meta') || (hk.modifiers.includes('Mod') && isMac),
+					altKey: hk.modifiers.includes('Alt'),
+					shiftKey: hk.modifiers.includes('Shift'),
+					bubbles: true,
+					cancelable: true,
+				}));
+			}
+		} finally {
+			hotkeyManager.setHotkeys(fullId, original);
+		}
 	}
 
 	// Manual replacement for native row-to-row focus movement, used only
-	// when isBareArrowKeyUpgradeSelfBound makes the dispatch-based fallback
+	// when isKeyBoundToCommand makes the dispatch-based fallback
 	// unreachable. Mirrors propertyHeadingCtrlN's own direction (first row
 	// <-> heading) and propertyAddButtonEscapeToBody's sibling (last row <->
 	// Add-button) -- rows are plain DOM siblings within their own shared
@@ -3156,7 +3239,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			return;
 		}
 		if (editor.inTableCell && this.hasActiveMulticellSelection(editor)) {
-			this.propertyNativeArrowFallback(activeDocument.activeElement as HTMLElement, 'ArrowLeft');
+			this.nativeKeyFallback(activeDocument.activeElement as HTMLElement, 'ArrowLeft');
 			return;
 		}
 		const startedInTable = editor.inTableCell;
@@ -3198,7 +3281,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			return;
 		}
 		if (editor.inTableCell && this.hasActiveMulticellSelection(editor)) {
-			this.propertyNativeArrowFallback(activeDocument.activeElement as HTMLElement, 'ArrowRight');
+			this.nativeKeyFallback(activeDocument.activeElement as HTMLElement, 'ArrowRight');
 			return;
 		}
 		const startedInTable = editor.inTableCell;
@@ -3608,7 +3691,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			return;
 		}
 		if (editor.inTableCell && this.hasActiveMulticellSelection(editor)) {
-			this.propertyNativeArrowFallback(activeDocument.activeElement as HTMLElement, 'ArrowUp');
+			this.nativeKeyFallback(activeDocument.activeElement as HTMLElement, 'ArrowUp');
 			return;
 		}
 		const startedInTable = editor.inTableCell;
@@ -3689,7 +3772,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			return;
 		}
 		if (editor.inTableCell && this.hasActiveMulticellSelection(editor)) {
-			this.propertyNativeArrowFallback(activeDocument.activeElement as HTMLElement, 'ArrowDown');
+			this.nativeKeyFallback(activeDocument.activeElement as HTMLElement, 'ArrowDown');
 			return;
 		}
 		const startedInTable = editor.inTableCell;

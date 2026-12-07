@@ -5,51 +5,35 @@ import { describe, it, after } from 'mocha'
 // basesSetMarkSelectColumn.e2e.ts / basesHomeEndColumnJump.e2e.ts and
 // tests/E2E.md's "Bases native-shortcut collisions" section for the
 // first two). This one is a self-collision, not a collision with
-// Bases' own native shortcut: cursor-up/cursor-down's Bases branch
-// delegates row navigation to Bases' native handling via a synthetic
-// bare-arrow dispatch (propertyNativeArrowFallback). If a Key Upgrade
-// ALSO binds that exact bare key to cursor-up/cursor-down (the only
-// way a bare arrow reaches this plugin's checkCallback at all), the
-// synthetic dispatch re-enters the SAME command's own checkCallback
-// instead of ever reaching Bases' own listener -- the same mechanism
-// already confirmed and FIXED for the analogous Properties-row case
-// (isBareArrowKeyUpgradeSelfBound/propertyRowMoveUp/propertyRowMoveDown),
-// and separately confirmed (but not fixed until now) against Bases'
-// own Ctrl-N/P delegation when that Properties fix landed.
+// Bases' own native shortcut: cursor-up/down/left/right's Bases branch
+// delegates cell navigation to Bases' native handling via a synthetic
+// bare-arrow dispatch (nativeKeyFallback). If a Key Upgrade ALSO binds
+// that exact bare key to the same command (the only way a bare arrow
+// reaches this plugin's checkCallback at all), the synthetic dispatch
+// re-enters the SAME command's own checkCallback instead of ever
+// reaching Bases' own listener -- the same mechanism already confirmed
+// and fixed for the analogous Properties-row case
+// (isKeyBoundToCommand/propertyRowMoveUp/propertyRowMoveDown).
 //
-// Confirmed live via a wrapped-checkCallback invocation counter plus a
-// real multi-row, multi-column table: the existing suppressNativeArrowFallback
-// guard already bounded this to exactly ONE harmless re-entry (2 total
-// invocations, not the ~32-level recursion the Properties case had
-// before ITS fix) -- no crash, no stack overflow -- but the active
-// cell still silently failed to move at all, in every direction tested
-// (ArrowUp AND ArrowRight both no-op'd when self-bound; cursor-left/
-// cursor-right have no isBareArrowKeyUpgradeSelfBound-style guard of
-// their own at all and were found to reproduce the identical symptom,
-// but fixing them is out of scope here -- see the note at the bottom).
+// Originally (2026-11-?) this landed as a safe no-op: the existing
+// suppressNativeArrowFallback guard bounded the self-re-entry to
+// exactly one harmless extra invocation, but the active cell still
+// silently failed to move at all, in every direction tested -- and
+// cursor-left/cursor-right had no isKeyBoundToCommand-style guard of
+// their own at all, reproducing the identical symptom.
 //
-// Unlike the Properties-row case, no safe manual fallback exists for
-// Bases: a direct read of Obsidian's own app.js confirms Bases tracks
-// its active cell via private internal state (`this.activeCell`/
-// `this.selection`, a `{row, column, groupIdx}` object driving a
-// separately-positioned overlay div, `.bases-table-active-cell` --
-// not a DOM class on the cell itself) that no public API exposes. The
-// one DOM-visible resync hook (a `focusin` listener that re-derives
-// `activeCell` via `getCellFromDom`) only fires when that state is
-// currently null, not when stepping from an already-active cell to a
-// neighbor -- and the table is virtualized (`updateVirtualDisplay`/
-// `lastViewport`/`pendingScroll` on the same object), so a target
-// row's cell may not even exist in the DOM yet to `.focus()` without
-// first replicating Bases' own scroll-into-view logic too. Confirmed
-// unfixable, third instance of the same architectural wall as
-// basesHomeEndColumnJump.e2e.ts.
-//
-// Fix: cursor-up/cursor-down's Bases branch now skips the dispatch
-// outright when isBareArrowKeyUpgradeSelfBound reports a self-binding,
-// instead of relying on suppressNativeArrowFallback to silently absorb
-// a doomed recursive re-entry -- same net (no-op) outcome, no wasted
-// extra checkCallback invocation.
-describe('Bases table view: ArrowUp/Down Key Upgrade self-collision is a safe, single-invocation no-op', function () {
+// Fixed (2026-12-07) via redispatchWithEvacuation: instead of skipping
+// the dispatch outright when self-bound, cursor-up/down/left/right's
+// basesTableContainer cell now temporarily un-registers the colliding
+// command's own binding in-memory (`hm.setHotkeys(fullId, [])`),
+// redispatches a fresh synthetic Arrow key, then restores the binding
+// -- all synchronously within the one real checkCallback invocation
+// (confirmed live: checkCallback is NOT re-entered by the redispatch,
+// since the key is unbound at the moment it's dispatched -- callCount
+// stays 1, not 2). This reaches Bases' real listener correctly, same
+// as the analogous Properties-row fix. cursor-left/right now also get
+// the same self-collision guard they were missing before.
+describe('Bases table view: ArrowUp/Down/Left/Right Key Upgrade self-collision now reaches Bases\' native navigation', function () {
 	const createdPaths: string[] = []
 
 	after(async function () {
@@ -61,7 +45,7 @@ describe('Bases table view: ArrowUp/Down Key Upgrade self-collision is a safe, s
 		}, createdPaths)
 	})
 
-	it('self-bound bare ArrowUp/Down neither crashes, recurses unboundedly, nor moves the active cell', async function () {
+	it('self-bound bare Arrow keys move the active cell correctly, not just safely', async function () {
 		const notePaths = ['BasesArrowSelfNote1.md', 'BasesArrowSelfNote2.md', 'BasesArrowSelfNote3.md']
 		const basePath = 'BasesArrowSelf.base'
 		createdPaths.push(...notePaths, basePath)
@@ -70,7 +54,8 @@ describe('Bases table view: ArrowUp/Down Key Upgrade self-collision is a safe, s
 			const hm = (app as any).hotkeyManager
 			hm.setHotkeys('universal-cursor-hotkeys:cursor-up', [{ modifiers: [], key: 'ArrowUp' }])
 			hm.setHotkeys('universal-cursor-hotkeys:cursor-down', [{ modifiers: [], key: 'ArrowDown' }])
-			hm.setHotkeys('universal-cursor-hotkeys:cursor-right', [{ modifiers: ['Ctrl'], key: 'F' }])
+			hm.setHotkeys('universal-cursor-hotkeys:cursor-left', [{ modifiers: [], key: 'ArrowLeft' }])
+			hm.setHotkeys('universal-cursor-hotkeys:cursor-right', [{ modifiers: [], key: 'ArrowRight' }])
 			hm.bake()
 			app.workspace.getLeavesOfType('markdown').forEach(leaf => leaf.detach())
 			app.workspace.getLeavesOfType('bases').forEach(leaf => leaf.detach())
@@ -109,7 +94,6 @@ describe('Bases table view: ArrowUp/Down Key Upgrade self-collision is a safe, s
 				return {
 					prop: cellWrap?.getAttribute('data-property') ?? null,
 					rowIndex: rowEl ? rows.indexOf(rowEl) : -1,
-					value: (active as HTMLInputElement)?.value ?? active?.textContent ?? null,
 				}
 			})
 			await browser.keys(['Escape'])
@@ -119,9 +103,9 @@ describe('Bases table view: ArrowUp/Down Key Upgrade self-collision is a safe, s
 			return result
 		}
 
-		// Row 2 (BasesArrowSelfNote2, myText="b"), middle column -- has
-		// somewhere to go in every direction, so a silent failure-to-move
-		// can't be confused with "already at the edge."
+		// Row 2 (BasesArrowSelfNote2, myText="b"), middle row/column --
+		// has somewhere to go in every direction, so a silent
+		// failure-to-move can't be confused with "already at the edge."
 		const cellEl = await browser.$('.bases-tr:nth-of-type(2) [data-property="note.myText"]')
 		await cellEl.click()
 		await browser.pause(200)
@@ -131,23 +115,7 @@ describe('Bases table view: ArrowUp/Down Key Upgrade self-collision is a safe, s
 		await browser.pause(200)
 
 		const start = await activeCellInfo()
-		await expect(start).toEqual({ prop: 'note.myText', rowIndex: 2, value: 'b' })
-
-		// Known-good reference first: Ctrl-F (an ordinary, non-self-bound
-		// hotkey) still correctly reaches Bases' own native column
-		// navigation via the same propertyNativeArrowFallback helper.
-		await browser.keys(['Control', 'f'])
-		await browser.pause(300)
-		const afterCtrlF = await activeCellInfo()
-		await expect(afterCtrlF).toEqual({ prop: 'note.myNumber', rowIndex: 2, value: '2' })
-
-		// Re-click back to a clean row2/myText baseline for the self-bound probe.
-		await (await browser.$('.bases-tr:nth-of-type(2) [data-property="note.myText"]')).click()
-		await browser.pause(200)
-		await browser.keys(['Escape'])
-		await browser.pause(150)
-		await browser.keys(['Escape'])
-		await browser.pause(150)
+		await expect(start).toEqual({ prop: 'note.myText', rowIndex: 2 })
 
 		let threw = false
 		try {
@@ -156,31 +124,30 @@ describe('Bases table view: ArrowUp/Down Key Upgrade self-collision is a safe, s
 			threw = true
 		}
 		await browser.pause(400)
-
-		const callCount = await browser.executeObsidian(() => (window as any).__upCallCount)
 		await expect(threw).toBe(false)
-		// Exactly 1: the dispatch is now skipped outright when self-bound,
-		// instead of the previous 2 (1 real + 1 recursive re-entry absorbed
-		// by suppressNativeArrowFallback).
+
+		// Exactly 1: the real keypress's own invocation. Evacuation's
+		// redispatch does NOT re-enter checkCallback, since the command
+		// is unbound at the moment it's dispatched.
+		const callCount = await browser.executeObsidian(() => (window as any).__upCallCount)
 		await expect(callCount).toBe(1)
 
 		const afterArrowUp = await activeCellInfo()
-		await expect(afterArrowUp).toEqual({ prop: 'note.myText', rowIndex: 2, value: 'b' })
+		await expect(afterArrowUp).toEqual({ prop: 'note.myText', rowIndex: 1 })
+
+		await browser.keys(['ArrowRight'])
+		await browser.pause(300)
+		const afterArrowRight = await activeCellInfo()
+		await expect(afterArrowRight).toEqual({ prop: 'note.myNumber', rowIndex: 1 })
+
+		await browser.keys(['ArrowLeft'])
+		await browser.pause(300)
+		const afterArrowLeft = await activeCellInfo()
+		await expect(afterArrowLeft).toEqual({ prop: 'note.myText', rowIndex: 1 })
+
+		await browser.keys(['ArrowDown'])
+		await browser.pause(300)
+		const afterArrowDown = await activeCellInfo()
+		await expect(afterArrowDown).toEqual({ prop: 'note.myText', rowIndex: 2 })
 	})
 })
-
-// Not covered by a test (matches this project's convention for a
-// confirmed-unfixable gap, same as propertyCtrlG.e2e.ts (7) /
-// propertyNameEdit.e2e.ts (12)'s bare-Escape-swallow): cursor-left/
-// cursor-right were found, during this investigation, to reproduce the
-// identical self-collision symptom against Bases' own column
-// navigation when a Key Upgrade binds a bare ArrowLeft/ArrowRight to
-// them -- but they have no isBareArrowKeyUpgradeSelfBound-style guard
-// of their own at all (their Bases/Properties-row branch calls
-// propertyNativeArrowFallback unconditionally), and fixing that is a
-// different, larger change than this branch's own scope: Properties'
-// own ArrowLeft/Right on a row is semantically "enter edit mode," not
-// "step to a sibling," so it would need its own separate investigation
-// into whether a safe manual fallback exists there, independent of
-// Bases' own confirmed-unfixable column state. Left for a future
-// branch, not assumed fixed or broken beyond what's noted here.

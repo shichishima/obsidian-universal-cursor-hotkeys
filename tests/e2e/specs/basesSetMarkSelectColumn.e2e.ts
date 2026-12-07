@@ -46,15 +46,16 @@ import { describe, it, after } from 'mocha'
 // true/false return during the real (non-checking) dispatch is never
 // read at all. Returning `false` here has ZERO effect on whether the
 // key reaches Bases' listener; it is identical to `true`-and-no-op in
-// terms of actual key delivery, only documenting intent. This IS a
-// confirmed, deterministic, root-caused bug (NOT the "pre-existing
-// flaky spec" this test has been filed as in tests/E2E.md) -- same
-// confirmed-unfixable-by-plain-checkCallback wall as bare Home/End and
-// Page Up/Down vs. Bases elsewhere in this suite. The two tests below
-// are expected to keep failing until the (b') scope-push/strip-restore
-// mechanism (see project_key_upgrades_qsa_delegation_architecture
-// memory) is built for this command -- see that memory, not this file,
-// for the current plan.
+// terms of actual key delivery, only documenting intent.
+//
+// Actual fix (2026-12-07): `redispatchWithEvacuation` -- since Ctrl-
+// Space has no separate QSA-vs-native-key distinction (the bound combo
+// IS the native key Bases watches for), this cell temporarily
+// un-registers set-mark's own binding via `hm.setHotkeys(fullId, [])`
+// (in-memory only, never persisted -- see HotkeyManagerLike's own
+// comment in main.ts), redispatches a fresh synthetic Ctrl-Space at the
+// container, then restores the binding, all synchronously within one
+// checkCallback invocation. The two tests below now pass.
 describe('Set-mark (Ctrl-Space) no longer collides with Bases\' native select-column', function () {
 	const createdPaths: string[] = []
 
