@@ -5376,3 +5376,32 @@ this investigation but left for a future branch, since Properties'
 own Left/Right semantics ("enter edit mode," not "step to a sibling")
 need their own separate design, not an assumed copy of the Up/Down
 fix.
+
+## cursor-top/cursor-bottom vs. embedded Bases: host-corruption fix (separate commit, same branch)
+
+Found while reviewing this branch's own scope for completeness (not
+part of the original ③ case-A investigation): `cursor-top`/
+`cursor-bottom` had NO `basesTableContainer` cell at all -- unlike
+every other command this branch touched, which all had at least a
+`false` cell. Confirmed live via a diagnostic: Bases' own cell-
+selection-mode handler only acts on a bare key, the same gate as
+Home/End/Page Up/Down's own handler -- cursor-top/bottom's own Key
+Upgrade combo (Meta+Arrow on mac, Ctrl+Home/End on Windows) never
+satisfies that gate, so there's no native Bases action to delegate to
+here at all. The actual bug is a DIFFERENT kind from the other four:
+with no `basesTableContainer` cell, `checkCallback` fell through to
+the generic `editor` fallback, whose `resolveFocusedEditor` resolves
+`app.workspace.activeEditor` when nothing CM6 is focused -- which, for
+an embedded Bases table, resolves to the HOST note's own editor.
+Pressing the Key Upgrade combo while focus was visibly on the Bases
+table moved the HOST note's cursor to the buffer edge -- the exact
+same host-corruption bug class Page Up/Down had before ITS OWN fix.
+
+Fix: a plain `basesTableContainer: false` cell, same shape as Page
+Up/Down's own FIRST fix (before evacuation was added for it). This
+only stops the host-corruption; it cannot restore any native Bases
+behavior, since none exists for this combo.
+
+✅ New spec: `basesTopBottomHostFallthrough.e2e.ts` -- confirms the
+host note's cursor no longer moves when Meta-ArrowUp (cursor-top) is
+pressed while focus is visibly on an embedded Bases table.

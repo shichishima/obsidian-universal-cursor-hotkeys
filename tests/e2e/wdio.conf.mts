@@ -99,6 +99,7 @@ export const config: WebdriverIO.Config = {
 		'./specs/basesHomeEndColumnJump.e2e.ts',
 		'./specs/basesArrowKeyUpgradeSelfCollision.e2e.ts',
 		'./specs/basesPageUpDownCollision.e2e.ts',
+		'./specs/basesTopBottomHostFallthrough.e2e.ts',
 		'./specs/frontmatterRecenter.e2e.ts',
 		'./specs/titleCrossingFrontmatter.e2e.ts',
 		'./specs/propertySimpleTypeCommandFallthrough.e2e.ts',

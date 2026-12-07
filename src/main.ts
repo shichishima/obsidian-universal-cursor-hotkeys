@@ -828,10 +828,28 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				plainInput: el => this.propertyKeyMoveChar(el as HTMLInputElement, true),
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorRight(editor); },
 			},
+			// Bases' own cell-selection-mode handler gates on bare keys only
+			// (`!event.metaKey&&!event.ctrlKey`, confirmed via app.js) --
+			// cursor-top/bottom's own Key Upgrade keys (Meta+Arrow on mac,
+			// Ctrl+Home/End on Windows) never match that gate, so there is
+			// no native Bases action to delegate to here at all (unlike
+			// Page-Up/Down/Home/End/Arrow above). Without a
+			// basesTableContainer cell at all, this row fell through to the
+			// generic `editor` fallback -- confirmed live that
+			// resolveFocusedEditor's own `app.workspace.activeEditor`
+			// fallback resolves to the HOST note's editor when Bases is
+			// embedded (`![[some.base]]`), moving the host's cursor to the
+			// buffer edge while the user is visibly focused on the Bases
+			// table -- the same host-corruption bug class Page-Up/Down had
+			// before its own fix. `false` here only stops that corruption;
+			// it does not (and cannot) restore any native Bases behavior.
 			'cursor-top': {
+				basesTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.jumpToBufferEdge(editor, false); },
 			},
 			'cursor-bottom': {
+				// See cursor-top's own identical basesTableContainer cell above.
+				basesTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.jumpToBufferEdge(editor, true); },
 			},
 			'word-right': {
