@@ -107,6 +107,8 @@ export const config: WebdriverIO.Config = {
 		'./specs/plainTextareaMultilineMovement.e2e.ts',
 		'./specs/plainInputCommands.e2e.ts',
 		'./specs/excalidrawSetMarkMouseExit.e2e.ts',
+		'./specs/canvasTextCardTableCrossing.e2e.ts',
+		'./specs/canvasFileNodeNavigation.e2e.ts',
 		'./specs/yankPop.e2e.ts',
 		'./specs/yankPopTitleProperty.e2e.ts',
 		'./specs/yankPopPill.e2e.ts',

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Canvas text cards and file-node (whole-note) embeds now work with this plugin's commands** — the same ones that already work in the note body, title, Properties panel, and Bases: table-cell navigation and Live Preview table detection, title↔body escaping (Ctrl-N/P), and the full Properties panel (heading, item rows, Add-button). Known gap: entering a file-node card through its title only, without ever touching the body, can't be escaped into the body with Ctrl-N — Obsidian's own plain down-arrow key has the same limitation in that state, so it isn't specific to this plugin.
+
 ## [0.14.0] - 2026-12-05
 
 ### Added

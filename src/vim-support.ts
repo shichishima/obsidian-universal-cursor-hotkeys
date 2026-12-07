@@ -306,7 +306,7 @@ export interface VimSupportHost {
 	// repeated inline at every Source-Mode-aware command in main.ts). Used
 	// by tableExitDown/tableExitUp (tx/tX) below, which — unlike the rest of
 	// this file's table motions — aren't gated on inTableCell alone.
-	isSourceModeTableLine(line: string): boolean;
+	isSourceModeTableLine(editor: EditorBridge, line: string): boolean;
 	// Lands on cellIndex's <br>-segment at goalCh, remaining logical lines in from
 	// targetLine's own first/last segment (0 = that edge segment itself; walks
 	// further rows if remaining doesn't fit within targetLine's own cell) — for
@@ -744,7 +744,7 @@ export class VimSupport {
 	private readonly tableExitDown: VimActionFn = () => {
 		const editor = getActiveEditor();
 		if (!editor) return;
-		const inSourceTable = this.host.isSourceModeTableLine(editor.getLine(editor.getCursor().line));
+		const inSourceTable = this.host.isSourceModeTableLine(editor, editor.getLine(editor.getCursor().line));
 		if (!editor.inTableCell && !inSourceTable) return;
 		exitTable(editor, this.host, true);
 	};
@@ -752,7 +752,7 @@ export class VimSupport {
 	private readonly tableExitUp: VimActionFn = () => {
 		const editor = getActiveEditor();
 		if (!editor) return;
-		const inSourceTable = this.host.isSourceModeTableLine(editor.getLine(editor.getCursor().line));
+		const inSourceTable = this.host.isSourceModeTableLine(editor, editor.getLine(editor.getCursor().line));
 		if (!editor.inTableCell && !inSourceTable) return;
 		exitTable(editor, this.host, false);
 	};
