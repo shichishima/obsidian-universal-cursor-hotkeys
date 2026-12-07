@@ -6,6 +6,11 @@
 
 - **Canvas text cards and file-node (whole-note) embeds now work with this plugin's commands** — the same ones that already work in the note body, title, Properties panel, and Bases: table-cell navigation and Live Preview table detection, title↔body escaping (Ctrl-N/P), and the full Properties panel (heading, item rows, Add-button). Known gap: entering a file-node card through its title only, without ever touching the body, can't be escaped into the body with Ctrl-N — Obsidian's own plain down-arrow key has the same limitation in that state, so it isn't specific to this plugin.
 
+### Fixed
+
+- **Ctrl-Space no longer gets swallowed in a Bases table's cell-selection mode** — Bases' own "select column" shortcut now fires correctly. Present since Bases support was added (0.13.0).
+- **Key Upgrades no longer swallow native Bases behavior** — Home/End now jumps to the first/last column, Page Up/Down scrolls the table up/down, and the arrow keys move the selected cell. Document start/end no longer moves the underlying note's own cursor instead. Present since Bases support was added (0.13.0).
+
 ## [0.14.0] - 2026-12-05
 
 ### Added
