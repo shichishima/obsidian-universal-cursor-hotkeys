@@ -5405,3 +5405,42 @@ behavior, since none exists for this combo.
 ✅ New spec: `basesTopBottomHostFallthrough.e2e.ts` -- confirms the
 host note's cursor no longer moves when Meta-ArrowUp (cursor-top) is
 pressed while focus is visibly on an embedded Bases table.
+
+## Bases Cards/List/Kanban views: the same host-corruption bug class, 3 more views (separate commit, same branch)
+
+Found while reviewing whether the fix above was scoped correctly --
+Bases has 3 OTHER view types besides Table (confirmed via a fresh
+decompile): Cards (`.bases-cards-container`), List
+(`.bases-list-container`), Kanban (`.bases-kanban-container`). All 3
+get the exact same `tabIndex:0` direct-focus treatment as
+`.bases-table-container`, but none of them were covered by this
+plugin's `basesTableContainer` surface at all (its own selector only
+ever matched the Table container). Checked their own container
+keydown listeners in app.js: all 3 only handle Ctrl-Z/Ctrl-Shift-Z
+(undo/redo) -- none of them reserve Home/End/Page Up/Down/Arrows/
+Ctrl-Space the way Table's own does, so there's no native action to
+delegate to on any of them, same as cursor-top/bottom's own case
+above.
+
+Confirmed live via a diagnostic, red before the fix: focusing any of
+the 3 containers directly and pressing Meta-ArrowUp (cursor-top)
+moved an embedded host note's cursor to the buffer edge, for all 3
+view types -- the exact same `editor`-fallback host-corruption bug
+class as cursor-top/bottom's own fix above, just unprotected because
+no surface matched these containers at all.
+
+Fix: a new `basesNonTableContainer` surface (selector matches all 3
+non-Table containers), given a plain `false`/`true` (claim-and-no-op,
+matching each site's own existing `basesTableContainer` convention)
+cell on every one of the 14 sites that already had a
+`basesTableContainer` cell -- including `recenter`/`recenter-top-
+bottom`, which decline outright here rather than reuse
+`recenterPropertyPanel`/`recenterTopBottomPropertyPanel` (those
+functions' own Bases detection is scoped to the Table selector only,
+so reusing them would have fallen into the exact same fallback bug
+they exist to avoid).
+
+✅ New spec: `basesNonTableHostFallthrough.e2e.ts` -- confirms the
+host note's cursor no longer moves when Meta-ArrowUp (cursor-top) is
+pressed while focus is visibly on an embedded Bases Cards, List, or
+Kanban view (3 cases, one per view type).
