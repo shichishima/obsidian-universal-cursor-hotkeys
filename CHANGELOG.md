@@ -8,8 +8,8 @@
 
 ### Fixed
 
-- **Ctrl-Space no longer gets swallowed in a Bases table's cell-selection mode** — Bases' own "select column" shortcut now fires correctly. Present since Bases support was added (0.13.0).
-- **Key Upgrades no longer swallow native Bases behavior** — Home/End now jumps to the first/last column, Page Up/Down scrolls the table up/down, and the arrow keys move the selected cell. Document start/end no longer moves the underlying note's own cursor instead. Present since Bases support was added (0.13.0).
+- **Ctrl-Space no longer swallows Bases' fixed "select column" shortcut** — specifically when Set-mark, whose own default binding this is, is bound there. Present since Bases support was added (0.13.0).
+- **Key Upgrades no longer swallow native Bases behavior** — even with Key Upgrades on, Home/End in a Bases table now jumps to the first/last column, Page Up/Down scrolls the table up/down, and the arrow keys move the selected cell. Everywhere else in Bases — Document start/end in any view, and every Key Upgrade in a Cards/List/Kanban view — now does nothing instead of moving the underlying note's own cursor. Present since Bases support was added (0.13.0).
 
 ## [0.14.0] - 2026-12-05
 
