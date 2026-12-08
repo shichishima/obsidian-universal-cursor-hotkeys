@@ -101,6 +101,24 @@ const PROPERTY_ROW_SELECTOR = '.metadata-property';
 // with no PNBF concept at all, not something Ctrl-N/P/B/F could ever
 // reach.
 const BASES_TABLE_CONTAINER_SELECTOR = '.bases-table-container';
+// Bases' other 3 view types (Cards/List/Kanban) -- confirmed via a fresh
+// decompile that all 4 share the same `fc` base class but each wires its
+// OWN container keydown listener separately: Table's own listens for
+// Home/End/Page Up/Down/Arrows/Ctrl-Space/Shift-Space (the native
+// shortcuts this plugin's evacuation mechanism delegates to elsewhere in
+// this matrix); these 3 listen only for Ctrl-Z/Ctrl-Shift-Z (undo/redo),
+// nothing else. Their containers get the exact same `tabIndex:0` direct-
+// focus treatment as .bases-table-container (confirmed live), so every
+// command below that reaches .bases-table-container can equally reach
+// one of these -- but since nothing native is reserved here to delegate
+// to, every cell for this surface is a plain claim-and-no-op/decline,
+// never a real nativeKeyFallback/redispatchWithEvacuation target. Without
+// this surface at all, a Key Upgrade pressed while focused on one of
+// these 3 containers fell through to the generic `editor` fallback,
+// reproducing the exact same host-note-cursor-corruption bug class
+// cursor-top/bottom had on the table container before ITS OWN fix --
+// confirmed live via a diagnostic for all 3 view types.
+const BASES_NON_TABLE_CONTAINER_SELECTOR = '.bases-cards-container, .bases-list-container, .bases-kanban-container';
 // feat/checkcallback-frontmatter-completion / fix/property-multiselect-
 // pill-command-fallthrough / fix/property-simple-type-command-
 // fallthrough: three real gaps found live, one per atom (row/heading/
@@ -160,7 +178,7 @@ type ElementSurfaceId =
 	| 'title' | 'propertyText' | 'propertyMultiInput' | 'propertyMultiPill'
 	| 'propertyKey' | 'propertyCheckbox' | 'propertyNumber' | 'propertyDate'
 	| 'propertyDatetime' | 'propertyHeading' | 'propertyAddButton' | 'propertyRow'
-	| 'basesTableContainer' | 'plainTextarea' | 'plainInput';
+	| 'basesTableContainer' | 'basesNonTableContainer' | 'plainTextarea' | 'plainInput';
 
 // HTMLInputElement and HTMLTextAreaElement expose the exact same
 // selectionStart/End/Direction/value/setSelectionRange surface -- the
@@ -188,6 +206,7 @@ const ELEMENT_SURFACE_DETECTORS: Record<ElementSurfaceId, (el: HTMLElement) => H
 	propertyAddButton:   el => el.matches(PROPERTY_ADD_BUTTON_SELECTOR) ? el : null,
 	propertyRow:         el => el.matches(PROPERTY_ROW_SELECTOR) ? el : null,
 	basesTableContainer: el => el.matches(BASES_TABLE_CONTAINER_SELECTOR) ? el : null,
+	basesNonTableContainer: el => el.matches(BASES_NON_TABLE_CONTAINER_SELECTOR) ? el : null,
 	// Generic -- ANY plain <textarea>, not just Excalidraw's own
 	// `textarea.excalidraw-wysiwyg`, so any third-party plugin's own
 	// textarea widget gets the same Emacs commands for free. Confirmed
@@ -684,7 +703,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	private buildCommandSurfaceMatrix(): CommandSurfaceMatrix {
 		const ANY_ITEM_SELECTION_NOOP: CommandSurfaceRow = {
 			propertyMultiPill: true, propertyRow: true, propertyHeading: true,
-			propertyAddButton: true, basesTableContainer: true,
+			propertyAddButton: true, basesTableContainer: true, basesNonTableContainer: true,
 			propertyCheckbox: true, propertyNumber: true, propertyDate: true, propertyDatetime: true,
 		};
 		// keyboard-quit's own two repeated shapes (ANY_VALUE_WIDGET's own
@@ -723,6 +742,9 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// own comment). See tests/E2E.md's "Bases native-shortcut
 				// collisions" section.
 				basesTableContainer: el => { if (this.isKeyBoundToCommand('cursor-home', [], 'Home')) this.redispatchWithEvacuation('cursor-home', el); else this.nativeKeyFallback(el, 'Home'); },
+				// See BASES_NON_TABLE_CONTAINER_SELECTOR's own comment -- no
+				// native action exists to delegate to here, unlike the table.
+				basesNonTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorHome(editor); },
 			},
 			'cursor-end': {
@@ -735,6 +757,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				plainInput: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, true),
 				// See cursor-home's own identical basesTableContainer cell above.
 				basesTableContainer: el => { if (this.isKeyBoundToCommand('cursor-end', [], 'End')) this.redispatchWithEvacuation('cursor-end', el); else this.nativeKeyFallback(el, 'End'); },
+				// See cursor-home's own identical basesNonTableContainer cell above.
+				basesNonTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorEnd(editor); },
 			},
 			'cursor-up': {
@@ -763,6 +787,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// the colliding binding, redispatch, restore) to reach
 				// Bases' real native listener instead of giving up.
 				basesTableContainer: el => { if (this.isKeyBoundToCommand('cursor-up', [], 'ArrowUp')) this.redispatchWithEvacuation('cursor-up', el); else this.nativeKeyFallback(el, 'ArrowUp'); },
+				// See cursor-home's own identical basesNonTableContainer cell above.
+				basesNonTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorUp(editor); },
 			},
 			'cursor-down': {
@@ -780,6 +806,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyRow: el => { if (this.isKeyBoundToCommand('cursor-down', [], 'ArrowDown')) this.propertyRowMoveDown(el); else this.nativeKeyFallback(el, 'ArrowDown'); },
 				// See cursor-up's own identical basesTableContainer cell above.
 				basesTableContainer: el => { if (this.isKeyBoundToCommand('cursor-down', [], 'ArrowDown')) this.redispatchWithEvacuation('cursor-down', el); else this.nativeKeyFallback(el, 'ArrowDown'); },
+				// See cursor-home's own identical basesNonTableContainer cell above.
+				basesNonTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorDown(editor); },
 			},
 			'cursor-left': {
@@ -799,6 +827,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// Key Upgrade on ArrowLeft would have silently done nothing
 				// here before. Same evacuation fallback as cursor-up/down.
 				basesTableContainer: el => { if (this.isKeyBoundToCommand('cursor-left', [], 'ArrowLeft')) this.redispatchWithEvacuation('cursor-left', el); else this.nativeKeyFallback(el, 'ArrowLeft'); },
+				// See cursor-home's own identical basesNonTableContainer cell above.
+				basesNonTableContainer: false,
 				// Pure caret-index arithmetic (clamped to [0, el.value.length])
 				// -- unlike Home/End or cursor-up/down, char movement has no
 				// "which line" ambiguity: crossing a \n is just crossing one
@@ -823,6 +853,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiPill: el => this.nativeKeyFallback(el, 'ArrowRight'),
 				// See cursor-left's own identical basesTableContainer cell above.
 				basesTableContainer: el => { if (this.isKeyBoundToCommand('cursor-right', [], 'ArrowRight')) this.redispatchWithEvacuation('cursor-right', el); else this.nativeKeyFallback(el, 'ArrowRight'); },
+				// See cursor-home's own identical basesNonTableContainer cell above.
+				basesNonTableContainer: false,
 				// See cursor-left's own identical comment above.
 				plainTextarea: el => this.propertyKeyMoveChar(el as HTMLTextAreaElement, true),
 				plainInput: el => this.propertyKeyMoveChar(el as HTMLInputElement, true),
@@ -845,11 +877,16 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			// it does not (and cannot) restore any native Bases behavior.
 			'cursor-top': {
 				basesTableContainer: false,
+				// See BASES_NON_TABLE_CONTAINER_SELECTOR's own comment -- same
+				// host-corruption class, same fix, on Bases' other 3 views.
+				basesNonTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.jumpToBufferEdge(editor, false); },
 			},
 			'cursor-bottom': {
-				// See cursor-top's own identical basesTableContainer cell above.
+				// See cursor-top's own identical basesTableContainer/
+				// basesNonTableContainer cells above.
 				basesTableContainer: false,
+				basesNonTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.jumpToBufferEdge(editor, true); },
 			},
 			'word-right': {
@@ -1067,6 +1104,9 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyMultiInput: true,
 				propertyKey: true,
 				basesTableContainer: el => this.redispatchWithEvacuation('page-down', el),
+				// See BASES_NON_TABLE_CONTAINER_SELECTOR's own comment -- no
+				// native action exists to delegate to here, unlike the table.
+				basesNonTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.pageDown(editor); },
 			},
 			'page-up': {
@@ -1077,6 +1117,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyKey: true,
 				// See page-down's own identical basesTableContainer cell above.
 				basesTableContainer: el => this.redispatchWithEvacuation('page-up', el),
+				// See page-down's own identical basesNonTableContainer cell above.
+				basesNonTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.pageUp(editor); },
 			},
 			'recenter': {
@@ -1092,6 +1134,14 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyHeading: el => this.recenterPropertyPanel(el),
 				propertyAddButton: el => this.recenterPropertyPanel(el),
 				basesTableContainer: el => this.recenterPropertyPanel(el),
+				// recenterPropertyPanel's own .closest(BASES_TABLE_CONTAINER_
+				// SELECTOR) check never matches Cards/List/Kanban, so reusing
+				// it here would just fall into its OWN generic-editor
+				// fallback -- the same host-corruption class this surface
+				// exists to stop. No real recenter target exists on these 3
+				// views anyway (no scroll concept has been confirmed for
+				// them), so decline rather than guess.
+				basesNonTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.recenter(editor); },
 			},
 			'recenter-top-bottom': {
@@ -1107,6 +1157,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyHeading: el => this.recenterTopBottomPropertyPanel(el),
 				propertyAddButton: el => this.recenterTopBottomPropertyPanel(el),
 				basesTableContainer: el => this.recenterTopBottomPropertyPanel(el),
+				// See recenter's own identical basesNonTableContainer cell above.
+				basesNonTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.recenterTopBottom(editor); },
 			},
 			'set-mark': {
@@ -1130,6 +1182,9 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// own 2 failures were this bug, not flakiness -- see
 				// project_key_upgrades_qsa_delegation_architecture memory.
 				basesTableContainer: el => this.redispatchWithEvacuation('set-mark', el),
+				// See BASES_NON_TABLE_CONTAINER_SELECTOR's own comment -- Ctrl-
+				// Space has no equivalent listener on Cards/List/Kanban.
+				basesNonTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.setMark(editor); },
 			},
 			// quitRefocus (focus the Bases container or the closest property
@@ -1174,6 +1229,11 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyRow: escapeRedispatch,
 				propertyAddButton: escapeRedispatch,
 				basesTableContainer: escapeRedispatch,
+				// escapeRedispatch would just bubble to nothing on Cards/
+				// List/Kanban (confirmed via decompile: they listen for
+				// Ctrl-Z/Ctrl-Shift-Z only) -- decline outright instead of
+				// dispatching a synthetic event nobody claims.
+				basesNonTableContainer: false,
 				editor: editor => { if (this.isComposing(editor)) return; this.keyboardQuit(editor); },
 			},
 			'add-cursor-below': {
