@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.14.1] - 2026-12-10
+
+### Fixed
+
+- **Date/datetime properties no longer let this plugin's commands reach into the note body underneath.** Obsidian 1.16.0 switched to a new segmented date/datetime widget that this plugin didn't recognize, so its commands silently moved the cursor or edited the note instead of doing nothing there, as intended. Present since this plugin's own date/datetime Properties support (0.13.0), only on Obsidian 1.16.0 or newer.
+
 ## [0.14.0] - 2026-12-05
 
 ### Added
