@@ -42,7 +42,13 @@ const PROPERTY_KEY_EDIT_SELECTOR = '.metadata-property-key-input';
 // Arrow-key dispatch doesn't trigger their native stepping either) —
 // included here only so Ctrl-P/N still gets cleanly swallowed on them
 // instead of falling through to the body editor underneath.
-const PROPERTY_DATE_TYPE_SELECTOR = 'input[type="date"], input[type="datetime-local"]';
+// Obsidian 1.16.0+ replaced the native <input type="date">/
+// <input type="datetime-local"> with a segmented widget (one
+// contenteditable span per year/month/day/hour/minute, class
+// date-input-segment) -- both forms are matched here since users are
+// spread across Obsidian versions.
+const PROPERTY_DATE_TYPE_SELECTOR =
+	'input[type="date"], input[type="datetime-local"], .date-input-segment';
 const PROPERTY_CURSOR_PNBF_SELECTOR =
 	`${PROPERTY_VALUE_EDIT_SELECTOR}, ${PROPERTY_MULTISELECT_INPUT_SELECTOR}, ${PROPERTY_DATE_TYPE_SELECTOR}`;
 const PROPERTY_CURSOR_LR_SELECTOR = `${PROPERTY_CURSOR_PNBF_SELECTOR}, ${PROPERTY_KEY_EDIT_SELECTOR}`;
@@ -83,8 +89,12 @@ const NATIVE_SELECTION_EXTEND_TARGET_SELECTOR = `${TITLE_SELECTOR}, ${PROPERTY_V
 // checkbox/date/datetime/number — Ctrl-G is the ONE command that
 // reaches these too (unlike Ctrl-PNBF above): there's no mark/Selection
 // concept to clear there, just the native-Escape-dispatch exit.
+// Obsidian 1.16.0+ replaced date/datetime's own <input class="...
+// mod-date/mod-datetime"> with a segmented widget (see
+// PROPERTY_DATE_TYPE_SELECTOR's own comment above) -- both forms
+// matched here too, for the same reason.
 const PROPERTY_SIMPLE_EXIT_ONLY_SELECTOR =
-	'input.metadata-input-checkbox, input.metadata-input-text.mod-date, input.metadata-input-text.mod-datetime, input.metadata-input-number';
+	'input.metadata-input-checkbox, input.metadata-input-text.mod-date, input.metadata-input-text.mod-datetime, input.metadata-input-number, .date-input-segment';
 // Ctrl-G's own matching selector: every value-widget type (broader than
 // Ctrl-PNBF's own PROPERTY_CURSOR_PNBF_SELECTOR, which excludes
 // checkbox and the multiselect pill), plus the name/key-edit input.

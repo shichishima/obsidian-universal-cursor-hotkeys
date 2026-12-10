@@ -103,11 +103,14 @@ second body line
 				const view = app.workspace.getActiveViewOfType(obsidian.MarkdownView)!
 				view.editor.setCursor({ line: 1, ch: 6 }) // mid "second body line"
 			})
-			await focus('mydate', 'input[type="date"]')
+			// Obsidian 1.16.0+ replaced <input type="date"> with a segmented
+			// widget (.date-input-segment spans) -- both forms matched here
+			// since users are spread across Obsidian versions.
+			await focus('mydate', 'input[type="date"], .date-input-segment')
 
 			const before = await snapBody()
 			await expect(before.markActive).toBe(false)
-			await expect(before.activeTag).toBe('INPUT')
+			await expect(['INPUT', 'SPAN']).toContain(before.activeTag)
 
 			await browser.keys(keys)
 			await browser.pause(200)
@@ -121,7 +124,7 @@ second body line
 
 	const otherTypes: [string, string][] = [
 		['mycheckbox', 'input[type="checkbox"]'],
-		['mydatetime', 'input[type="datetime-local"]'],
+		['mydatetime', 'input[type="datetime-local"], .date-input-segment'],
 		['mynumber', 'input[type="number"]'],
 	]
 

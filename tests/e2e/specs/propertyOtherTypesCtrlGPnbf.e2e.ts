@@ -103,10 +103,14 @@ first body line
 		}, { propertyKey2: propertyKey, selector2: selector })
 	}
 
+	// Obsidian 1.16.0+ replaced date/datetime's own <input type="date"/
+	// "datetime-local"> with a segmented widget (.date-input-segment
+	// spans) -- both forms matched below since users are spread across
+	// Obsidian versions.
 	const types: [string, string][] = [
 		['mycheckbox', 'input[type="checkbox"]'],
-		['mydate', 'input[type="date"]'],
-		['mydatetime', 'input[type="datetime-local"]'],
+		['mydate', 'input[type="date"], .date-input-segment'],
+		['mydatetime', 'input[type="datetime-local"], .date-input-segment'],
 		['mynumber', 'input[type="number"]'],
 		['mylist', '.multi-select-input'],
 		['tags', '.multi-select-input'],
@@ -126,26 +130,34 @@ first body line
 
 	it('(2) Ctrl-F/B/P/N on date are a true no-op — value and focus both unchanged', async function () {
 		await openNote('PropertyOtherTypesDateNoop.md')
-		await focus('mydate', 'input[type="date"]')
+		const dateSelector = 'input[type="date"], .date-input-segment'
+		await focus('mydate', dateSelector)
+		// Compared against its own pre-keypress snapshot rather than a
+		// hardcoded literal: Obsidian 1.16.0+'s segmented widget reads back
+		// one part at a time (e.g. "2026"), not the old <input>'s full ISO
+		// value ("2026-01-15") -- a true no-op is "unchanged", in either form.
+		const before = await snap('mydate', dateSelector)
 
 		for (const key of ['f', 'b', 'p', 'n']) {
 			await browser.keys(['Control', key])
 			await browser.pause(150)
-			const after = await snap('mydate', 'input[type="date"]')
-			await expect(after.elValue).toBe('2026-01-15')
+			const after = await snap('mydate', dateSelector)
+			await expect(after.elValue).toBe(before.elValue)
 			await expect(after.isRow).toBe(false) // focus never left the input
 		}
 	})
 
 	it('(3) Ctrl-F/B/P/N on datetime are a true no-op', async function () {
 		await openNote('PropertyOtherTypesDateTimeNoop.md')
-		await focus('mydatetime', 'input[type="datetime-local"]')
+		const datetimeSelector = 'input[type="datetime-local"], .date-input-segment'
+		await focus('mydatetime', datetimeSelector)
+		const before = await snap('mydatetime', datetimeSelector)
 
 		for (const key of ['f', 'b', 'p', 'n']) {
 			await browser.keys(['Control', key])
 			await browser.pause(150)
-			const after = await snap('mydatetime', 'input[type="datetime-local"]')
-			await expect(after.elValue).toBe('2026-01-15T10:30')
+			const after = await snap('mydatetime', datetimeSelector)
+			await expect(after.elValue).toBe(before.elValue)
 			await expect(after.isRow).toBe(false)
 		}
 	})
