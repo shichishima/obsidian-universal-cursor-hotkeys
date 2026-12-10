@@ -38,11 +38,21 @@ const PROPERTY_MULTISELECT_INPUT_SELECTOR = '.multi-select-input';
 const PROPERTY_MULTISELECT_PILL_SELECTOR = '.multi-select-pill';
 const PROPERTY_KEY_EDIT_SELECTOR = '.metadata-property-key-input';
 // Checkbox deliberately excluded (no cursor concept); date/datetime are
-// a confirmed platform wall (no Selection API, and a synthetic
-// Arrow-key dispatch doesn't trigger their native stepping either) —
-// included here only so Ctrl-P/N still gets cleanly swallowed on them
-// instead of falling through to the body editor underneath.
-const PROPERTY_DATE_TYPE_SELECTOR = 'input[type="date"], input[type="datetime-local"]';
+// a confirmed platform wall on Obsidian pre-1.16 (no Selection API, and
+// a synthetic Arrow-key dispatch doesn't trigger their native stepping
+// either) — included here only so Ctrl-P/N still gets cleanly swallowed
+// on them instead of falling through to the body editor underneath.
+// Obsidian 1.16.0+ replaced that native <input type="date">/
+// <input type="datetime-local"> with a segmented widget (one
+// contenteditable span per year/month/day/hour/minute, class
+// date-input-segment) -- both forms matched here since users are
+// spread across Obsidian versions. (The new widget's own Selection API
+// support is NOT currently exploited for real character movement here;
+// it's still treated as the same no-op wall, matching pre-1.16 behavior
+// -- see project_date_widget_segment_navigation_followup memory for the
+// follow-up idea of actually using it.)
+const PROPERTY_DATE_TYPE_SELECTOR =
+	'input[type="date"], input[type="datetime-local"], .date-input-segment';
 // feat/checkcallback-frontmatter-completion: every command that's
 // meaningful on BOTH the text value-edit widget (contenteditable) and
 // the name/key-edit input (plain <input>) — Home/End, Word left/right,
@@ -200,8 +210,15 @@ const ELEMENT_SURFACE_DETECTORS: Record<ElementSurfaceId, (el: HTMLElement) => H
 	propertyKey:         el => el.matches(PROPERTY_KEY_EDIT_SELECTOR) ? el : null,
 	propertyCheckbox:    el => el.matches('input.metadata-input-checkbox') ? el : null,
 	propertyNumber:      el => el.matches('input.metadata-input-number') ? el : null,
-	propertyDate:        el => el.matches('input.metadata-input-text.mod-date') ? el : null,
-	propertyDatetime:    el => el.matches('input.metadata-input-text.mod-datetime') ? el : null,
+	// Obsidian 1.16.0+ replaced the native <input class="metadata-input-
+	// text mod-date/mod-datetime"> with a segmented widget (.date-input-
+	// segment spans, identical markup for date and datetime -- scoped by
+	// the ancestor's own data-property-type so the two surfaces stay
+	// distinct, matching every other Obsidian version's own behavior
+	// here) -- both forms matched since users are spread across Obsidian
+	// versions.
+	propertyDate:        el => el.matches('input.metadata-input-text.mod-date, .metadata-property-value[data-property-type="date"] .date-input-segment') ? el : null,
+	propertyDatetime:    el => el.matches('input.metadata-input-text.mod-datetime, .metadata-property-value[data-property-type="datetime"] .date-input-segment') ? el : null,
 	propertyHeading:     el => el.matches(PROPERTY_HEADING_SELECTOR) ? el : null,
 	propertyAddButton:   el => el.matches(PROPERTY_ADD_BUTTON_SELECTOR) ? el : null,
 	propertyRow:         el => el.matches(PROPERTY_ROW_SELECTOR) ? el : null,
