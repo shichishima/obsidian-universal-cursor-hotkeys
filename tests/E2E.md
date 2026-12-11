@@ -5444,3 +5444,64 @@ they exist to avoid).
 host note's cursor no longer moves when Meta-ArrowUp (cursor-top) is
 pressed while focus is visibly on an embedded Bases Cards, List, or
 Kanban view (3 cases, one per view type).
+
+## 2026-12-11: `basesSetMarkSelectColumn.e2e.ts` IS now fixed, but single-session full-suite runs surfaced an intermittent ~20-spec cascade
+
+Follow-up correction to the 2026-11-29 entry above: the evacuation
+mechanism (`redispatchWithEvacuation`, shipped 2026-12-07/08) fixes
+`basesSetMarkSelectColumn.e2e.ts`(1)/(2) for real -- confirmed clean in
+isolation, repeatedly.
+
+First true single-session full-suite run against `develop` HEAD
+(`c07f752`, Obsidian 1.16.1) since the Canvas + evacuation + date-
+widget-port work all landed (every prior entry above only ever said
+"pending"/"not yet re-run") surfaced something new: ~20+ specs failed
+-- `basesSetMarkSelectColumn`, `basesHomeEndColumnJump`,
+`basesArrowKeyUpgradeSelfCollision`, `basesPageUpDownCollision`, both
+host-fallthrough specs, `plainTextareaMultilineMovement`,
+`plainInputCommands`, `excalidrawSetMarkMouseExit`,
+`canvasTextCardTableCrossing`, `canvasFileNodeNavigation`, `yankPop`(5)
+-- starting immediately after `propertyCtrlG`(7)/`propertyNameEdit`
+(2)/(12)'s own already-known failures. Every one of these had
+previously shipped clean.
+
+Isolated single-file reruns of every affected spec pass cleanly, so
+none of this is a real implementation bug -- it's cross-spec pollution
+triggered by the full-suite run's single continuous session (Obsidian
+never relaunched between files). A narrowed, real-order reproduction
+(`propertyCtrlG` -> `propertyNameEdit` -> `basesPropertyEditing` ->
+`basesCellNavigation` -> `basesRecenter` -> `basesSetMarkSelectColumn`,
+run as one single-session group, matching the real `specs` array
+order) DID reproduce the `basesSetMarkSelectColumn` failure with the 3
+specs in between passing untouched -- but across 5 total trials of
+that identical slice, only 2 failed and 3 passed. Deep diagnostics
+(confirming `document.activeElement` really is `.bases-table-container`
+itself, confirming `set-mark`'s own hotkey binding is unchanged before
+and after the Ctrl-Space press, and direct instrumentation inside
+`redispatchWithEvacuation` itself) found no persistent state
+corruption in any failing run -- this is genuine non-deterministic
+flakiness, matching the same "1/3, 0/3 reproduction" pattern already
+recorded for `setMarkPageUpDown.e2e.ts`(2) and
+`addCursorAboveBelow.e2e.ts`(2) in an earlier "Full E2E suite" note
+above, just with a much larger blast radius this time (triggered by
+`propertyCtrlG`(7)/`propertyNameEdit`(2)/(12)'s own still-unfixed
+failures, not a code regression in any of the ~20 affected specs).
+
+A fully clean full-suite run therefore can't currently be guaranteed
+deterministically while `propertyCtrlG`(7)/`propertyNameEdit`(2)/(12)
+remain open (see `project_property_ctrlg_namefield_regression_2026_12`
+memory) -- a real fix for those (Scope-push reintroduction, still an
+open decision) would likely also remove this cascade's trigger.
+
+Separately re-verified: `setMarkPageUpDown.e2e.ts`(2)/(3), previously
+suspected to be a genuine version-independent bug, is clean -- 4
+isolated reruns (1.15.1 x2, 1.16.1 x2) plus its own position inside
+the full-suite run (all 3 tests ✓) all passed. Not a bug.
+
+Also fixed: `titleFrontmatterBasesUndoRedo.e2e.ts` (added 2026-11-28,
+documented under "Undo/Redo title/frontmatter/Bases fallthrough"
+above) was never added to `wdio.conf.mts`'s `specs` array, so it
+silently never ran as part of "the full E2E suite" at all. Added
+(right after `pageUpDownTitlePropertyFallthrough.e2e.ts`, matching
+that feature's own landing order). Re-verified standalone:
+7 passing, 7 total.

@@ -106,6 +106,7 @@ export const config: WebdriverIO.Config = {
 		'./specs/propertySimpleTypeCommandFallthrough.e2e.ts',
 		'./specs/nativeWidgetShiftArrowAutoArm.e2e.ts',
 		'./specs/pageUpDownTitlePropertyFallthrough.e2e.ts',
+		'./specs/titleFrontmatterBasesUndoRedo.e2e.ts',
 		'./specs/plainTextareaMultilineMovement.e2e.ts',
 		'./specs/plainInputCommands.e2e.ts',
 		'./specs/excalidrawSetMarkMouseExit.e2e.ts',
