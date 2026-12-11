@@ -78,7 +78,6 @@ export const config: WebdriverIO.Config = {
 		'./specs/titleKillYankPopout.e2e.ts',
 		'./specs/propertyItemSelection.e2e.ts',
 		'./specs/propertyCtrlBf.e2e.ts',
-		'./specs/propertyCtrlG.e2e.ts',
 		'./specs/propertyKeyUpgradeInterference.e2e.ts',
 		'./specs/propertyValueEditMovement.e2e.ts',
 		'./specs/propertySuggesterScopeLimitation.e2e.ts',
@@ -91,7 +90,6 @@ export const config: WebdriverIO.Config = {
 		'./specs/propertyMultiselectPillFallthrough.e2e.ts',
 		'./specs/propertyMultiselectWordLeftPillEscape.e2e.ts',
 		'./specs/propertyPillKillWordYankRoundtrip.e2e.ts',
-		'./specs/propertyNameEdit.e2e.ts',
 		'./specs/basesPropertyEditing.e2e.ts',
 		'./specs/basesCellNavigation.e2e.ts',
 		'./specs/basesRecenter.e2e.ts',
@@ -116,6 +114,24 @@ export const config: WebdriverIO.Config = {
 		'./specs/yankPopTitleProperty.e2e.ts',
 		'./specs/yankPopPill.e2e.ts',
 		'./specs/yankPopBases.e2e.ts',
+	], [
+		// Isolated in their own group/session, separate from everything
+		// above: propertyCtrlG.e2e.ts(7)/propertyNameEdit.e2e.ts(2)/(12)
+		// are known, deliberately-deferred failures (see
+		// project_property_ctrlg_namefield_regression_2026_12 memory —
+		// Obsidian's own suggester Scope swallows bare Home/End/Escape,
+		// fixing it means reintroducing Scope-push, decided against for
+		// now). Confirmed live (2026-12-11) that running them in the SAME
+		// continuous session as everything else can intermittently
+		// cascade into ~20 unrelated specs failing too (Bases/
+		// plainTextarea/plainInput/Excalidraw/Canvas/yankPop) — genuinely
+		// flaky, not a real regression in any of those, but confusing
+		// and wastes a full suite's worth of time to untangle each time
+		// it happens. Giving these 2 files their own fresh Obsidian
+		// instance means their known failures can never contaminate the
+		// rest of the suite, at the cost of one extra relaunch.
+		'./specs/propertyCtrlG.e2e.ts',
+		'./specs/propertyNameEdit.e2e.ts',
 	]],
 
 	// Serial by default — confirmed live that running multiple Obsidian/
