@@ -1,0 +1,233 @@
+---
+sidebar_position: 2
+title: Hotkey Preset Assistant — Internal architecture
+sidebar_label: 内部アーキテクチャ
+description: 内部実装 — 使用API・データ構造と衝突検知・Apply/Restoreの具体的な手順
+mode: for-developers/hotkey-preset-assistant
+---
+
+# Hotkey Preset Assistant — 内部アーキテクチャ
+
+## 使用する非公開 API
+Hotkey Preset Assistant では、npm `obsidian` パッケージの型定義ファイル ([`obsidian.d.ts`](https://github.com/obsidianmd/obsidian-api/blob/master/obsidian.d.ts)) に型定義がない以下の非公開 API を自前で interface 宣言したうえで利用します。
+
+Obsidian のバージョンアップにより内部挙動が変わる可能性がある点はご留意ください。
+
+```ts
+interface HotkeyManager {
+	bake(): void;
+	save(): void;
+	bakedIds: string[];
+	bakedHotkeys: { modifiers: string; key: string }[];
+	setHotkeys(commandId: string, hotkeys: Hotkey[]): void;
+}
+
+interface HotkeySettingTab {
+	searchComponent?: { setValue(v: string): void; inputEl?: HTMLInputElement };
+	setActiveHotkeyFilter?(filter: { modifiers: string[]; key: string }): void;  // Obsidian 1.13+
+	setHotkeyFilter?(filter: { modifiers: string[]; key: string }): void;        // Obsidian 1.12
+}
+
+interface ObsidianInternals {
+	hotkeyManager: HotkeyManager;
+	commands?: { commands: Record<string, { name: string }> };
+	setting: {
+		open(): void;
+		openTabById(id: string): HotkeySettingTab | null;
+	};
+}
+```
+
+利用時は、`Plugin`/`PluginSettingTab` が持つ公開の `App` インスタンス (`this.app`) を次のようにキャストして使います。
+
+```ts
+const app = this.app as unknown as ObsidianInternals;
+```
+
+### ホットキーの設定と取得
+
+| API                              | 説明                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bake()`                         | 設定変更を反映させて `bakedIds`/`bakedHotkeys` を再構築します。                                                                                                                                                                                                                                                                        |
+| `bakedIds` / `bakedHotkeys`      | bake 後の「どのコマンドがどのキーに割り当たっているか」の実データ。**1 コマンド 1 エントリではありません**。1 つのコマンドが複数ホットキーを持つ場合は `bakedIds` に同じコマンド ID が複数回登場し、同じ添字の `bakedHotkeys` がそれぞれ異なるホットキーを指します。<br/><br/>`bakedHotkeys` の `modifiers` は**文字列** (カンマ区切りになりうる) で、`setHotkeys` が要求する `Hotkey.modifiers` の**配列**とは型が異なります。読み取った値をそのまま書き戻すことはできず、変換 (配列化) が必要です。 |
+| `setHotkeys(commandId, hotkeys)` | 1 コマンドのキー配列を丸ごと書き換えます。自動保存されないので必要であれば次の `save()` を呼びます。                                                                                                                                                                                                                                                             |
+| `save()`                         | ホットキー設定全体を hotkeys.json へ保存して永続化します。                                                                                                                                                                                                                                                                                 |
+
+### 設定画面の操作
+
+| API                              | 説明                                                                                                 |
+| -------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `setting.open()`                 | 設定画面を開きます。                                                                                         |
+| `setting.openTabById('hotkeys')` | (設定画面を開いた後に実行することで) Hotkeys タブを開き、そのタブのインスタンス (`HotkeySettingTab`) を返します。タブが未初期化の場合は `null` を返します。 |
+
+## データ定義
+
+以降のデータ定義および実装内容は Obsidian 自体の仕様ではなく、Hotkey Preset Assistant というパターンそのものの設計です。同じ目的を達成できるのであればプラグインごとの実装に合わせて変更して構いません。
+
+### コマンド定義ファイルの準備
+
+次節の `CommandDef` 配列を手書きする前に、以下のような YAML フォーマットでコマンド一覧を用意しておくと実装しやすくなります。
+
+```yaml
+hotkey-preset-assistant:
+  - block: cursor              # ブロック識別子
+    heading: "Cursor movement" # ブロック見出し
+    defaultOpen: true          # 初期状態: 展開
+    commands:                  # コマンド一覧: 定義順に表示されます
+      - { id: cursor-up,   name: "UP",   recommended: "Ctrl+P" }
+      - { id: cursor-down, name: "DOWN", recommended: "Ctrl+N" }
+  - block: editing
+    heading: "Editing"
+    defaultOpen: false         # 初期状態: 折りたたみ
+    commands:
+      - { id: kill-line,       name: "Kill line", recommended: "Ctrl+K" }
+      - { id: transpose-chars, name: "Transpose chars" }  # recommended省略 = null
+```
+
+- `hotkey-preset-assistant` 直下の並び順がブロックの表示順序、各 `commands` 配下要素の並び順がブロック内の表示順序になります。
+- `id`・`name` は自プラグインの `addCommand()` 定義の転記です。これを抽出するロジック (例えば `addCommand()` の呼び出しをパースするスクリプト) の実装はここでは提供しません。期待する出力フォーマットの仕様として、この YAML 形式を示します。
+- `id` にコロンを含む文字列 (例: `editor:table-col-align-left`) を指定すると、自プラグイン以外のコマンドを取り込む指定として扱われます。この場合、変換後の `CommandDef.fullId` にはこの文字列をそのまま、`CommandDef.id` にはコロン以降の部分を設定します。コロンを含まない場合はこれまで通り自プラグインのコマンドとして扱われます (`fullId` は省略、`CommandDef.id` にはそのまま文字列を設定)。具体例は [UCH actual example](/for-developers/hotkey-preset-assistant/uch-example) の Table structure ブロックを参照してください。
+- `heading`・`defaultOpen`・`recommended` の内容、および `hotkey-preset-assistant`・`commands` の並び順は、抽出だけでは決まらない設計判断です。
+	- 抽出結果に対して実装者が手動で追記・調整します。
+	- `defaultOpen` はこのブロックを初期状態で展開表示するかどうかで、画面描画側の開閉状態の初期値として使われます。省略時は `true` 扱いで構いません。
+- `recommended` は人間が手編集しやすいよう文字列表記 (`"Ctrl+K"` など) とし、実際の `CommandDef.recommended: Hotkey | null` へはこのあとの実装ステップで変換します。
+	- 修飾キーは Obsidian の公開 API Modifier 型の値 (`Mod` / `Ctrl` / `Meta` / `Shift` / `Alt`) を使います。
+	- `Cmd`・`Option` は macOS での呼び名であり、型としては存在しません。(`Cmd` → `Meta`、`Option` → `Alt`)
+	-  `Mod` は OS に応じて `Ctrl` (Windows) または `Cmd` (macOS) へ自動的に出し分けられる特別な修飾キーです。文字通りの `Ctrl` を指定すると OS を問わず常に `Ctrl` キー固定になります。上記サンプルの `Ctrl+N` / `Ctrl+P` は Emacs 系の意図的な固定バインドです。
+
+### ブロックの定義
+
+前節の YAML ファイルに基づき、Hotkey Preset Assistant 対象のコマンドすべてを 1 つのフラットな配列として静的に定義します。
+
+```ts
+interface CommandDef {
+	block: string;                // ブロック識別子。同じ値の定義が1つの表にまとまる
+	id: string;                   // コマンドのローカルID
+	name: string;                 // 表示名 (Command列に出る名前)
+	recommended: Hotkey | null;   // 推奨ホットキー。null なら「Apply recommended」の対象外、Recommended Hotkey列は「—」固定
+	fullId?: string;              // プラグインIDを含む完全ID。省略可。省略した場合は `${PLUGIN_ID}:${id}` とみなす。自プラグイン以外のコマンド(他プラグイン/Obsidian標準)を扱う場合に用いる
+}
+```
+
+- 各要素がブロック識別子 `block` を持っているので、画面表示の際にブロック識別子で絞り込むことでブロック別の一覧テーブルを作ります。
+- `fullId` としてプラグイン ID を結合した ID を指定すると、自プラグイン以外のコマンドを含めることができます。例えば Universal Cursor Hotkeys においてはユーザ利便性のために Obsidian 標準のテーブル関連コマンドを「Table structure」ブロックとして表示させています (具体例は [UCH actual example](/for-developers/hotkey-preset-assistant/uch-example) の Table structure ブロックを参照)。
+- 画面描画に関する情報 (表示順序・見出し名称・開閉状態の初期値) は `CommandDef` 自体には含めません。前節のコマンド定義ファイル (YAML) の `heading`・`defaultOpen`・配列順をもとに、`CommandDef` とは別のブロックメタデータ配列として実装側で保持し、画面描画時に使用します。
+	- コマンド定義ファイル側で定義: ブロックの表示順序 (配列順)、ブロック見出し名称 (`heading`)、開閉状態の初期値 (`defaultOpen`)
+	- 画面側で保持: ブロックの現在の開閉状態 (ユーザーの操作で変わる値。初期値は `defaultOpen` から。`data.json` への永続化は後述)
+	- 上記静的定義に依存： ブロック内の一覧テーブルでの表示順序は上記静的定義の定義順です。
+	- Universal Cursor Hotkeys では For everyone タブで表示するブロックと macOS (Emacs) Style タブで表示するブロックを分けることで別の画面で別の Hotkey Preset Assistant を表示させています。
+- Universal Cursor Hotkeys では共通化できていませんが、`id`、`name` は本来 `addCommand()` の定義と一致するように共通の定義とすることが望ましいです。
+
+### Displaced commands データ
+
+Displaced commands 一覧テーブルの内容を以下の形式で保持し、`data.json` に永続化します。
+
+```ts
+interface DisplacedCommand {
+	fullId: string;        // ホットキーを奪われた側のコマンドの完全ID (Command欄のリンク先)。CommandDef.fullId と同じ形式で、`app.commands.commands` に登録されている実際のID (例: 'editor:table-row-before'、他プラグインなら 'そのプラグインID:コマンドID')。奪われた側は自プラグインが所有していないコマンドなので、常にこの完全形で持つ
+	commandName: string;   // 同、表示名 (Command欄に出す名前)
+	hotkey: Hotkey;        // 奪われたホットキー (Hotkey欄に出す値)
+	byCommandId: string;   // 奪った側 (自プラグイン) のコマンドのローカルID (CommandDef.id)
+	byCommandName: string; // 同、表示名 (Displaced by欄に出す名前)
+}
+```
+
+- 初期値は空配列です。
+- Override 実行時 (後述) にこの配列へ追加します。ただし同じ `fullId` + `hotkey` の組み合わせの記録が既にあれば追加しません。
+- Restore 実行時、またはクリーンアップ処理 (後述) によって配列から取り除かれます。
+- Displaced commands ブロックを複数の画面に設置する場合 (例：Universal Cursor Hotkeys の For everyone タブ & macOS タブ) は、自画面が使う `block` に属するコマンド ID の集合を `CommandDef` から作っておき、`byCommandId` がその集合に含まれるかどうかで表示するか判断してください。
+
+### Hotkey データ
+コマンドブロックデータ (`CommandDef.recommended`) および Displaced commands データ (`DisplacedCommand.hotkey`) で用いるホットキー情報は自前で宣言する必要はなく、Obsidian の公開 API (`obsidian.d.ts`) で定義されています。
+
+- [`Hotkey`](https://docs.obsidian.md/Reference/TypeScript+API/Hotkey)
+- [`Modifier`](https://docs.obsidian.md/Reference/TypeScript+API/Modifier)
+
+```ts
+import { Hotkey, Modifier } from 'obsidian';
+
+// interface Hotkey { modifiers: Modifier[]; key: string }
+// type Modifier = 'Mod' | 'Ctrl' | 'Meta' | 'Shift' | 'Alt'
+```
+
+前節の `HotkeyManager.setHotkeys(commandId, hotkeys: Hotkey[])` もこの型を要求します。ここでの `modifiers` は**配列**である点に注意してください。前節で触れたとおり `bakedHotkeys` 由来の `modifiers` は文字列なので、baked data 経由で読み取った現在値をそのまま `Hotkey` として扱うことはできず、配列への変換が必要です。自分で定義する推奨ホットキー (`CommandDef.recommended`) は最初から `Hotkey` 型で書くので、この変換は不要です。
+
+### data.json 保存データ
+- 各データブロック開閉状態: コマンドブロックごとに 1 つ。ブロックの数だけ値を持つ。デフォルト値はコマンド定義ファイルの `defaultOpen` に従う
+- Individual 開閉状態: 全ブロック共通で 1 つだけの真偽値。ブロックごとではない。デフォルト値は非表示
+- Displaced commands ブロック開閉状態: 全ブロック共通で 1 つだけの真偽値。Individual と同じパターン。デフォルト値は展開
+- Displaced commands 情報: 前述の `DisplacedCommand` の配列
+
+## 表示関連
+
+### OS によるキーチップ表現の出し分け
+Recommended Hotkey / Current Hotkey のキーチップ、Displaced commands の Hotkey 欄など、ホットキーをチップ表示する箇所はすべて OS によって表記を出し分けます。判定には Obsidian 標準 API の `Platform.isMacOS` を使用します。
+
+|          | macOS                   | Windows / Linux                 |
+| -------- | ----------------------- | ------------------------------- |
+| 修飾キーの表記  | 記号 (`⌘` `⌥` `⌃` `⇧`)    | 単語 (`Ctrl` `Alt` `Shift` `Win`) |
+| 結合方法     | 修飾キー記号を連結し、スペースを挟んでキー本体 | 修飾キー・キー本体を `+` で連結              |
+| 例        | `⌘⇧ K`                  | `Ctrl+Shift+K`                  |
+
+- 修飾キーの並び順は OS に関わらず固定 (例: Mod → Ctrl → Alt → Shift → Meta の順)。
+- Obsidian の `Mod` 修飾キー (クロスプラットフォームな汎用修飾) は、macOS では `⌘`、Windows/Linux では `Ctrl` として表示します。
+- キー本体の表記も一部 OS で異なります。例えば Backspace/Delete は macOS では記号 (`⌫`/`⌦`)、Windows/Linux では単語のまま表示します。矢印キーなど OS 共通で記号化するキーもあります。
+- 保存形式自体はこの出し分けの影響を受けません。`Mod` はOS非依存の文字列のまま hotkeys.json / baked data に保持され、上記の変換は表示やキー比較など必要になったタイミングでその都度行います。衝突検知のキー比較 (`hotkeyId`) も `Mod` を `Ctrl`/`⌘` に解決せず、文字列のまま比較して問題ありません。
+
+### ホットキーの衝突検知
+ホットキーの衝突状態は画面表示の都度リアルタイムで状態を取得し表示内容に反映させます。
+1. 画面を描画するたびに`hm.bake()`を呼んで最新状態を反映
+2. `bakedIds`/`bakedHotkeys`から「どのキーに何がバインドされているか」の逆引きMap(`hotkeyId → commandId[]`)を一度だけ構築する
+3. このコマンドに現在割り当てられているキーそれぞれ(`effectiveHotkeys(commandId)` ヘルパーで取得。`bakedIds`/`bakedHotkeys` を対象コマンドIDで絞り込むだけで、手順2の逆引きMapとは逆方向の参照。推奨キーに限らない。複数あればすべて)の hotkeyId でこの Map を検索。自分自身のコマンド ID と、今は実際に登録されていないコマンド (`app.commands.commands`に存在しないもの＝無効化されたプラグインの残骸等) を除外してから「本当の衝突」として扱う
+4. (競合相手がちょうど1件のときのみ) 🔵Used / 🟡Used の判定のため、その相手コマンドの**保有ホットキー総数**を数える。手順 2 の逆引き Map とは別に、`bakedIds`/`bakedHotkeys`から相手のコマンド ID に対応する保有ホットキー配列を引き、その長さを見る。1 件 (今まさに競合している推奨キーだけ) なら 🟡Used、2 件以上 (他にもホットキーを持っている) なら🔵Used とする
+
+### Status / Action の判定ロジック
+上記の衝突検知の結果を使って、コマンド一覧テーブルの Status 欄と Individual 欄のボタン (= action) を次の順序で決定します。action は Set/Override の実装 (後述) や、Apply recommended ボタンの一括適用対象の判定にそのまま使います (done/none は対象外、set/override のみが対象)。
+
+1. 推奨ホットキーが定義されていない (`recommended === null`) 場合、現在何らかのホットキーが割り当て済みなら 🟢Custom、割り当てがなければ「—」とする (action はそれぞれ done / none)。
+2. 推奨ホットキーが定義されている場合、現在のホットキーの中に推奨キーそのものが含まれるか判定する:
+	- 含まれる (推奨キーが既に割り当て済み) 場合: その推奨キーについて衝突検知を行い、競合があれば 🔴Conflict (パターン1、action: done)、なければ ✅Set (action: done)。
+	- 含まれない場合、現在 (推奨ではない) 何らかのホットキーが割り当て済みか判定する:
+		- 割り当て済みの場合: その現在のホットキー (複数あればすべて) について衝突検知を行い、競合があれば 🔴Conflict (パターン1、action: done)、なければ 🟢Custom (action: done)。
+		- 割り当てがない場合: 推奨キーについて衝突検知を行い、競合相手の数で分岐する。2件以上なら 🔴Conflict (パターン2、action: override)、ちょうど1件なら前節の手順4の判定で 🔵Used または 🟡Used (いずれも action: override)、0件なら 🔵Available (action: set)。
+
+### Displaced 記録のクリーンアップ
+Displaced commands 一覧テーブルを表示するタイミングで、すでに Displaced ではなくなったものを除外するクリーンアップ処理を行います。
+- 画面を描画するたびに、Displaced記録の「元のコマンド」が(ユーザーの手動操作などで)既に何らかのキーを持っていれば、そのDisplaced記録を取り除く。元のコマンドがもう無防備ではないので、記録として残す意味がなくなったため。
+
+## ナビゲーション関連
+
+Individual の **Open →** ボタン、コマンド名 / キーチップ、Displaced commands の **Assign** ボタンは Obsidian 標準のホットキー設定画面へのリンクとなる。ホットキー設定画面で検索した状態にするために以下のように実装する。
+
+### ホットキー設定画面にリンク (コマンド名で検索)
+Command 欄のリンク、Status 欄の競合コマンド名、Displaced commands の各リンクなど:
+1. `setting.open()` → `setting.openTabById('hotkeys')` の順に呼んで Hotkeys タブを開く (この2つの間に遅延は不要。両方とも同期的に呼べる)
+2. タブの DOM が構築されるのを待つため、`window.setTimeout(..., 0)` で1ティック遅延させる。手順 1 の直後に手順 3 以降を同期的に呼ぶと、タブの DOM がまだ構築されておらず失敗する
+3. タブの検索コンポーネント(`searchComponent`)に `setValue(commandName)` でコマンド名をセットする
+4. `search.inputEl?.dispatchEvent(new Event('input'))` のように、検索欄 (`inputEl`) に対して `input` イベントを発火させ、Obsidian 側の絞り込みを反映させる
+
+### ホットキー設定画面にリンク (キーで絞り込み)
+Recommended Hotkey/Current Hotkeyのキーチップ、Displaced commandsのHotkey欄など:
+1. `setting.open()` → `setting.openTabById('hotkeys')` の順に呼んで Hotkeys タブを開く (この 2 つの間に遅延は不要。両方とも同期的に呼べる)
+2. タブの DOM が構築されるのを待つため、`window.setTimeout(..., 0)` で1ティック遅延させる。手順 1 の直後に手順 3 以降を同期的に呼ぶと、タブの DOM がまだ構築されておらず失敗する
+3. `{ modifiers, key }` 形式のフィルタを渡す。`modifiers` は配列である必要があります。Current Hotkey のキーチップなど baked data (`bakedHotkeys`) 由来の値は `modifiers` が文字列なので、渡す前に配列へ変換してください (前述の型の違いと同じ注意点です)。このフィルタ API は Obsidian のバージョンで名前が異なる非公開 API なのでバージョン分岐が必要:
+	- Obsidian 1.13+: `tab.setActiveHotkeyFilter(filter)`
+	- Obsidian 1.12: `tab.setHotkeyFilter(filter)`
+	- バージョン分岐をしない場合には manifest.json を "minAppVersion": "1.13.0", としてください。
+
+## アクション関連
+
+### ホットキー適用 (Set / Override)
+表示するボタンは **Set** と **Override** で異なるが、押した際のアクションは共通して以下のとおりとする。(ただし **Set** の場合は衝突コマンドがないので、実質 1. と 2. はスキップし 3. 以降を実施することになります)
+1. 衝突しているそれぞれのコマンドについて、そのキーだけを`setHotkeys`で取り除く (他に持っているキーはそのまま残す)
+2. 衝突しているそれぞれのコマンドについてそのキーを取り除いた結果そのコマンドのホットキーが 0 件になった場合は、取り除いた情報を「Displaced」として自分のプラグイン自身の設定 (`data.json`) に記録します。同じ記録が既にあれば追加しません。
+3. 自分のコマンドの完全 ID (`CommandDef.fullId` が指定されていればそれを、なければ `${PLUGIN_ID}:${CommandDef.id}`) を使い、その既存のキー配列に推奨キーを追記する (既存のキーは消さない、置き換えではなく追加)
+4. `hm.save()` → `hm.bake()` → 自分の`saveSettings()` → 画面再描画
+
+### Restore
+1. `byCommandId` から自分の完全 ID (`${PLUGIN_ID}:${byCommandId}`) を組み立て、そのコマンドのキー配列から該当のキー (`hotkey`) だけを取り除く (他に持っているキーはそのまま残す)
+2. `fullId` (すでに完全形) のコマンドの既存のキー配列に、そのキーを追記する (置き換えではなく追加)
+3. この Displaced 記録を配列から取り除く
+4. `hm.save()` → `hm.bake()` → 自分の `saveSettings()` → 画面再描画
+
+
