@@ -86,14 +86,14 @@ hotkey-preset-assistant:
 
 - `hotkey-preset-assistant` 直下の並び順がブロックの表示順序、各 `commands` 配下要素の並び順がブロック内の表示順序になります。
 - `id`・`name` は自プラグインの `addCommand()` 定義の転記です。これを抽出するロジック (例えば `addCommand()` の呼び出しをパースするスクリプト) の実装はここでは提供しません。期待する出力フォーマットの仕様として、この YAML 形式を示します。
-- `id` にコロンを含む文字列 (例: `editor:table-col-align-left`) を指定すると、自プラグイン以外のコマンドを取り込む指定として扱われます。この場合、変換後の `CommandDef.fullId` にはこの文字列をそのまま、`CommandDef.id` にはコロン以降の部分を設定します。コロンを含まない場合はこれまで通り自プラグインのコマンドとして扱われます (`fullId` は省略、`CommandDef.id` にはそのまま文字列を設定)。具体例は [UCH actual example](/for-developers/hotkey-preset-assistant/uch-example) の Table structure ブロックを参照してください。
+- `id` にコロンを含む文字列 (例: `editor:table-col-align-left`) を指定すると、自プラグイン以外のコマンドを取り込む指定として扱われます。この場合、変換後の `CommandDef.fullId` にはこの文字列をそのまま、`CommandDef.id` にはコロン以降の部分を設定します。コロンを含まない場合はこれまで通り自プラグインのコマンドとして扱われます (`fullId` は省略、`CommandDef.id` にはそのまま文字列を設定)。具体例は [定義ファイルのサンプル](/for-developers/hotkey-preset-assistant/uch-example) の Table structure ブロックを参照してください。
 - `heading`・`defaultOpen`・`recommended` の内容、および `hotkey-preset-assistant`・`commands` の並び順は、抽出だけでは決まらない設計判断です。
 	- 抽出結果に対して実装者が手動で追記・調整します。
 	- `defaultOpen` はこのブロックを初期状態で展開表示するかどうかで、画面描画側の開閉状態の初期値として使われます。省略時は `true` 扱いで構いません。
 - `recommended` は人間が手編集しやすいよう文字列表記 (`"Ctrl+K"` など) とし、実際の `CommandDef.recommended: Hotkey | null` へはこのあとの実装ステップで変換します。
 	- 修飾キーは Obsidian の公開 API Modifier 型の値 (`Mod` / `Ctrl` / `Meta` / `Shift` / `Alt`) を使います。
-	- `Cmd`・`Option` は macOS での呼び名であり、型としては存在しません。(`Cmd` → `Meta`、`Option` → `Alt`)
-	-  `Mod` は OS に応じて `Ctrl` (Windows) または `Cmd` (macOS) へ自動的に出し分けられる特別な修飾キーです。文字通りの `Ctrl` を指定すると OS を問わず常に `Ctrl` キー固定になります。上記サンプルの `Ctrl+N` / `Ctrl+P` は Emacs 系の意図的な固定バインドです。
+	- `command`・`option` は macOS での呼び名であり、型としては存在しません。(`command` → `Meta`、`option` → `Alt`)
+	-  `Mod` は OS に応じて `Ctrl` (Windows) または `command` (macOS) へ自動的に出し分けられる特別な修飾キーです。文字通りの `Ctrl` を指定すると OS を問わず常に `Ctrl` キー固定になります。上記サンプルの `Ctrl+N` / `Ctrl+P` は Emacs 系の意図的な固定バインドです。
 
 ### ブロックの定義
 
@@ -110,7 +110,7 @@ interface CommandDef {
 ```
 
 - 各要素がブロック識別子 `block` を持っているので、画面表示の際にブロック識別子で絞り込むことでブロック別の一覧テーブルを作ります。
-- `fullId` としてプラグイン ID を結合した ID を指定すると、自プラグイン以外のコマンドを含めることができます。例えば Universal Cursor Hotkeys においてはユーザ利便性のために Obsidian 標準のテーブル関連コマンドを「Table structure」ブロックとして表示させています (具体例は [UCH actual example](/for-developers/hotkey-preset-assistant/uch-example) の Table structure ブロックを参照)。
+- `fullId` としてプラグイン ID を結合した ID を指定すると、自プラグイン以外のコマンドを含めることができます。例えば Universal Cursor Hotkeys においてはユーザ利便性のために Obsidian 標準のテーブル関連コマンドを「Table structure」ブロックとして表示させています (具体例は [定義ファイルのサンプル](/for-developers/hotkey-preset-assistant/uch-example) の Table structure ブロックを参照)。
 - 画面描画に関する情報 (表示順序・見出し名称・開閉状態の初期値) は `CommandDef` 自体には含めません。前節のコマンド定義ファイル (YAML) の `heading`・`defaultOpen`・配列順をもとに、`CommandDef` とは別のブロックメタデータ配列として実装側で保持し、画面描画時に使用します。
 	- コマンド定義ファイル側で定義: ブロックの表示順序 (配列順)、ブロック見出し名称 (`heading`)、開閉状態の初期値 (`defaultOpen`)
 	- 画面側で保持: ブロックの現在の開閉状態 (ユーザーの操作で変わる値。初期値は `defaultOpen` から。`data.json` への永続化は後述)
@@ -163,16 +163,16 @@ import { Hotkey, Modifier } from 'obsidian';
 ### OS によるキーチップ表現の出し分け
 Recommended Hotkey / Current Hotkey のキーチップ、Displaced commands の Hotkey 欄など、ホットキーをチップ表示する箇所はすべて OS によって表記を出し分けます。判定には Obsidian 標準 API の `Platform.isMacOS` を使用します。
 
-|          | macOS                   | Windows / Linux                 |
-| -------- | ----------------------- | ------------------------------- |
-| 修飾キーの表記  | 記号 (`⌘` `⌥` `⌃` `⇧`)    | 単語 (`Ctrl` `Alt` `Shift` `Win`) |
-| 結合方法     | 修飾キー記号を連結し、スペースを挟んでキー本体 | 修飾キー・キー本体を `+` で連結              |
-| 例        | `⌘⇧ K`                  | `Ctrl+Shift+K`                  |
+|                | macOS                                  | Windows / Linux                        |
+| -------------- | -------------------------------------- | -------------------------------------- |
+| 修飾キーの表記        | 記号 (`⌘` `⌥` `⌃` `⇧`)                   | 単語 (`Ctrl` `Alt` `Shift` `Win`)        |
+| 表示順序           | Mod → Ctrl → Alt → Shift → Meta → 通常キー | Mod → Ctrl → Alt → Shift → Meta → 通常キー |
+| `Mod` が表す実際のキー | `⌘`                                    | `Ctrl`                                 |
+| 表示時の結合方法       | 修飾キー記号を連結し、スペースを挟んで通常キー                | 修飾キー・通常キーを `+` で連結                     |
+| 例              | `⌘⇧ K`                                 | `Ctrl+Shift+K`                         |
 
-- 修飾キーの並び順は OS に関わらず固定 (例: Mod → Ctrl → Alt → Shift → Meta の順)。
-- Obsidian の `Mod` 修飾キー (クロスプラットフォームな汎用修飾) は、macOS では `⌘`、Windows/Linux では `Ctrl` として表示します。
-- キー本体の表記も一部 OS で異なります。例えば Backspace/Delete は macOS では記号 (`⌫`/`⌦`)、Windows/Linux では単語のまま表示します。矢印キーなど OS 共通で記号化するキーもあります。
-- 保存形式自体はこの出し分けの影響を受けません。`Mod` はOS非依存の文字列のまま hotkeys.json / baked data に保持され、上記の変換は表示やキー比較など必要になったタイミングでその都度行います。衝突検知のキー比較 (`hotkeyId`) も `Mod` を `Ctrl`/`⌘` に解決せず、文字列のまま比較して問題ありません。
+- キーの表記は一部 OS で異なります。例えば矢印キーなどは OS 共通で記号表示ですが、Backspace / Delete は macOS では記号 (`⌫` / `⌦`)、Windows / Linux では単語のまま表示します。
+- 保存形式自体はこの出し分けの影響を受けません。`Mod` はOS 非依存の文字列のまま hotkeys.json / baked data に保持され、上記の変換は表示やキー比較など必要になったタイミングでその都度行います。衝突検知のキー比較 (`hotkeyId`) も `Mod` を `⌘` / `Ctrl` に解決せず、文字列のまま比較して問題ありません。
 
 ### ホットキーの衝突検知
 ホットキーの衝突状態は画面表示の都度リアルタイムで状態を取得し表示内容に反映させます。
@@ -197,7 +197,7 @@ Displaced commands 一覧テーブルを表示するタイミングで、すで�
 
 ## ナビゲーション関連
 
-Individual の **Open →** ボタン、コマンド名 / キーチップ、Displaced commands の **Assign** ボタンは Obsidian 標準のホットキー設定画面へのリンクとなる。ホットキー設定画面で検索した状態にするために以下のように実装する。
+Individual の **Open →** ボタン、コマンド名 / キーチップ、Displaced commands の **Assign** ボタンは Obsidian 標準のホットキー設定画面へのリンクです。ホットキー設定画面で検索した状態にするために以下のように実装します。
 
 ### ホットキー設定画面にリンク (コマンド名で検索)
 Command 欄のリンク、Status 欄の競合コマンド名、Displaced commands の各リンクなど:
@@ -209,7 +209,7 @@ Command 欄のリンク、Status 欄の競合コマンド名、Displaced command
 ### ホットキー設定画面にリンク (キーで絞り込み)
 Recommended Hotkey/Current Hotkeyのキーチップ、Displaced commandsのHotkey欄など:
 1. `setting.open()` → `setting.openTabById('hotkeys')` の順に呼んで Hotkeys タブを開く (この 2 つの間に遅延は不要。両方とも同期的に呼べる)
-2. タブの DOM が構築されるのを待つため、`window.setTimeout(..., 0)` で1ティック遅延させる。手順 1 の直後に手順 3 以降を同期的に呼ぶと、タブの DOM がまだ構築されておらず失敗する
+2. タブの DOM が構築されるのを待つため、`window.setTimeout(..., 0)` で1ティック遅延させる。手順 1 の直後に手順 3 以降を同期的に呼ぶと、タブの DOM がまだ構築されておらず失敗します
 3. `{ modifiers, key }` 形式のフィルタを渡す。`modifiers` は配列である必要があります。Current Hotkey のキーチップなど baked data (`bakedHotkeys`) 由来の値は `modifiers` が文字列なので、渡す前に配列へ変換してください (前述の型の違いと同じ注意点です)。このフィルタ API は Obsidian のバージョンで名前が異なる非公開 API なのでバージョン分岐が必要:
 	- Obsidian 1.13+: `tab.setActiveHotkeyFilter(filter)`
 	- Obsidian 1.12: `tab.setHotkeyFilter(filter)`

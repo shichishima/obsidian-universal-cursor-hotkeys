@@ -76,3 +76,66 @@ Displaced commands 一覧のUIを用意
 - Restore ボタンを実装 (奪った側からキーを外し元のコマンドに戻す)
 - 画面描画のたびにクリーンアップ処理を入れる
 	- 元のコマンドが既に別キーを持っていれば Displaced 記録を取り除く
+
+## 10. 動作確認
+実装が完了したら、以下の「条件」を再現し、Status 欄・Individual ボタンの表示が「期待結果」と一致することを確認します。
+
+全パターンを 1 件ずつ含む例を示します。
+
+次のような内容の Command A～N の 14 個のコマンドを用意します。判定ロジックの動作確認なので実際のプラグインコマンドである必要はなく、またコマンド ID とホットキーの割り当て状態を見るだけなのでコールバックの中身は空で構いません。
+
+```ts
+this.addCommand({ id: "command-a", name: "Command A", callback: () => {} });
+```
+
+- Command A〜I の 9 個
+	- 自プラグインのコマンドの想定
+	- `CommandDef` 配列に含める (推奨ホットキーを定義し、設定画面で Hotkey Preset Assistant のテーブルに表示する)
+	- 同一コマンドブロックに表示する
+- Command J〜N の 5 個
+	- 外部コマンドの想定
+	- `CommandDef` 配列に含めない
+
+### 条件
+以下 14 個のコマンドの状態を開始状態とします。
+
+| Command   | Recommended Hotkey | ホットキー割り当て                   |
+| --------- | ------------------ | --------------------------- |
+| Command A | 設定なし               | 割り当てなし                      |
+| Command B | 設定なし               | `Ctrl+D`                    |
+| Command C | `Alt+Down`         | `Alt+Down`                  |
+| Command D | `Alt+Up`           | `Alt+Up`                    |
+| Command E | `Tab`              | `Ctrl+]`                    |
+| Command F | `Shift+Tab`        | 割り当てなし                      |
+| Command G | `Mod+/`            | 割り当てなし                      |
+| Command H | `Ctrl+Shift+[`     | 割り当てなし                      |
+| Command I | `Mod+Shift+Z`      | 割り当てなし                      |
+| Command J | (対象外)              | `Alt+Up`                    |
+| Command K | (対象外)              | `Mod+/`                     |
+| Command L | (対象外)              | `Ctrl+Shift+[`、`Ctrl+Alt+L` |
+| Command M | (対象外)              | `Mod+Shift+Z`               |
+| Command N | (対象外)              | `Mod+Shift+Z`               |
+
+上記のうち、以下のホットキーは複数のコマンドにまたがって割り当てられています。テストのためにはこの通りに競合状態をセットしておき、それ以外のキーには競合が起きないようにしてください。
+
+| ホットキー         | コマンド割り当て (競合状態)            |
+| ------------- | -------------------------- |
+| `Alt+Up`      | Command D・Command J の両方が保持 |
+| `Mod+Shift+Z` | Command M・Command N の両方が保持 |
+
+### 期待結果
+上記の条件のもとで、Command A〜I (自プラグインが提供する 9 個) について表示されるべき Status と Individual ボタンは以下の通りです。Command J〜N は自プラグインの一覧テーブルには表示されないコマンドなので確認の対象外です。
+
+| Command   | Status                           | Individual ボタン |
+| --------- | --------------------------------- | -------------- |
+| Command A | —                                  | Open →         |
+| Command B | 🟢Custom                          | Open →         |
+| Command C | ✅Set                              | Open →         |
+| Command D | 🔴Conflict(Command J)             | Open →         |
+| Command E | 🟢Custom                          | Open →         |
+| Command F | 🔵Available                       | Set            |
+| Command G | 🟡Used(Command K)                 | Override       |
+| Command H | 🔵Used(Command L)                 | Override       |
+| Command I | 🔴Conflict(Command M, Command N)  | Override       |
+
+なお、手順 5 の衝突検知ロジックは、上記と同じ A～N 14 コマンド分の状態を模したダミーの baked data を使ったユニットテストで検証すると実際に Obsidian へ読み込まなくても機械的に確認できます。
