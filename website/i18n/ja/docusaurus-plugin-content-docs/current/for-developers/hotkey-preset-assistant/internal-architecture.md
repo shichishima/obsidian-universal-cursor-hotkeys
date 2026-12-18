@@ -84,9 +84,10 @@ hotkey-preset-assistant:
       - { id: transpose-chars, name: "Transpose chars" }  # recommended省略 = null
 ```
 
+- トップレベルのキー名 `hotkey-preset-assistant` はこの YAML を人間が読みやすくするためのラベルに過ぎず、コードから直接参照されるものではありません。実装時に別の名前に変更しても問題ありません。
 - `hotkey-preset-assistant` 直下の並び順がブロックの表示順序、各 `commands` 配下要素の並び順がブロック内の表示順序になります。
 - `id`・`name` は自プラグインの `addCommand()` 定義の転記です。これを抽出するロジック (例えば `addCommand()` の呼び出しをパースするスクリプト) の実装はここでは提供しません。期待する出力フォーマットの仕様として、この YAML 形式を示します。
-- `id` にコロンを含む文字列 (例: `editor:table-col-align-left`) を指定すると、自プラグイン以外のコマンドを取り込む指定として扱われます。この場合、変換後の `CommandDef.fullId` にはこの文字列をそのまま、`CommandDef.id` にはコロン以降の部分を設定します。コロンを含まない場合はこれまで通り自プラグインのコマンドとして扱われます (`fullId` は省略、`CommandDef.id` にはそのまま文字列を設定)。具体例は [定義ファイルのサンプル](/for-developers/hotkey-preset-assistant/uch-example) の Table structure ブロックを参照してください。
+- `id` にコロンを含む文字列 (例: `editor:table-col-align-left`) を指定すると、自プラグイン以外のコマンドを取り込む指定として扱われます。この場合、変換後の `CommandDef.fullId` にはこの文字列をそのまま、`CommandDef.id` にはコロン以降の部分を設定します。コロンを含まない場合はこれまで通り自プラグインのコマンドとして扱われます (`fullId` は省略、`CommandDef.id` にはそのまま文字列を設定)。具体例は [実例サンプル](/for-developers/hotkey-preset-assistant/uch-example) の Table structure ブロックを参照してください。
 - `heading`・`defaultOpen`・`recommended` の内容、および `hotkey-preset-assistant`・`commands` の並び順は、抽出だけでは決まらない設計判断です。
 	- 抽出結果に対して実装者が手動で追記・調整します。
 	- `defaultOpen` はこのブロックを初期状態で展開表示するかどうかで、画面描画側の開閉状態の初期値として使われます。省略時は `true` 扱いで構いません。
@@ -110,7 +111,7 @@ interface CommandDef {
 ```
 
 - 各要素がブロック識別子 `block` を持っているので、画面表示の際にブロック識別子で絞り込むことでブロック別の一覧テーブルを作ります。
-- `fullId` としてプラグイン ID を結合した ID を指定すると、自プラグイン以外のコマンドを含めることができます。例えば Universal Cursor Hotkeys においてはユーザ利便性のために Obsidian 標準のテーブル関連コマンドを「Table structure」ブロックとして表示させています (具体例は [定義ファイルのサンプル](/for-developers/hotkey-preset-assistant/uch-example) の Table structure ブロックを参照)。
+- `fullId` としてプラグイン ID を結合した ID を指定すると、自プラグイン以外のコマンドを含めることができます。例えば Universal Cursor Hotkeys においてはユーザ利便性のために Obsidian 標準のテーブル関連コマンドを「Table structure」ブロックとして表示させています (具体例は [実例サンプル](/for-developers/hotkey-preset-assistant/uch-example) の Table structure ブロックを参照)。
 - 画面描画に関する情報 (表示順序・見出し名称・開閉状態の初期値) は `CommandDef` 自体には含めません。前節のコマンド定義ファイル (YAML) の `heading`・`defaultOpen`・配列順をもとに、`CommandDef` とは別のブロックメタデータ配列として実装側で保持し、画面描画時に使用します。
 	- コマンド定義ファイル側で定義: ブロックの表示順序 (配列順)、ブロック見出し名称 (`heading`)、開閉状態の初期値 (`defaultOpen`)
 	- 画面側で保持: ブロックの現在の開閉状態 (ユーザーの操作で変わる値。初期値は `defaultOpen` から。`data.json` への永続化は後述)
@@ -184,7 +185,9 @@ Recommended Hotkey / Current Hotkey のキーチップ、Displaced commands の 
 ### Status / Action の判定ロジック
 上記の衝突検知の結果を使って、コマンド一覧テーブルの Status 欄と Individual 欄のボタン (= action) を次の順序で決定します。action は Set/Override の実装 (後述) や、Apply recommended ボタンの一括適用対象の判定にそのまま使います (done/none は対象外、set/override のみが対象)。
 
-1. 推奨ホットキーが定義されていない (`recommended === null`) 場合、現在何らかのホットキーが割り当て済みなら 🟢Custom、割り当てがなければ「—」とする (action はそれぞれ done / none)。
+1. 推奨ホットキーが定義されていない (`recommended === null`) 場合:
+	- 現在何らかのホットキーが割り当て済みなら、その現在のホットキー (複数あればすべて) について衝突検知を行い、競合があれば 🔴Conflict (パターン1、action: done)、なければ 🟢Custom (action: done)。
+	- 割り当てがなければ「—」とする (action: none)。
 2. 推奨ホットキーが定義されている場合、現在のホットキーの中に推奨キーそのものが含まれるか判定する:
 	- 含まれる (推奨キーが既に割り当て済み) 場合: その推奨キーについて衝突検知を行い、競合があれば 🔴Conflict (パターン1、action: done)、なければ ✅Set (action: done)。
 	- 含まれない場合、現在 (推奨ではない) 何らかのホットキーが割り当て済みか判定する:
@@ -201,19 +204,25 @@ Individual の **Open →** ボタン、コマンド名 / キーチップ、Disp
 
 ### ホットキー設定画面にリンク (コマンド名で検索)
 Command 欄のリンク、Status 欄の競合コマンド名、Displaced commands の各リンクなど:
-1. `setting.open()` → `setting.openTabById('hotkeys')` の順に呼んで Hotkeys タブを開く (この2つの間に遅延は不要。両方とも同期的に呼べる)
-2. タブの DOM が構築されるのを待つため、`window.setTimeout(..., 0)` で1ティック遅延させる。手順 1 の直後に手順 3 以降を同期的に呼ぶと、タブの DOM がまだ構築されておらず失敗する
+1. `setting.open()` → `setting.openTabById('hotkeys')` の順に呼んで Hotkeys タブを開く
+	- この2つの間に遅延は不要で、両方とも同期的に呼べます
+2. タブの DOM が構築されるのを待つため、`window.setTimeout(..., 0)` で1ティック遅延させる
+	- 手順 1 の直後に手順 3 以降を同期的に呼ぶと、タブの DOM がまだ構築されておらず失敗します
 3. タブの検索コンポーネント(`searchComponent`)に `setValue(commandName)` でコマンド名をセットする
 4. `search.inputEl?.dispatchEvent(new Event('input'))` のように、検索欄 (`inputEl`) に対して `input` イベントを発火させ、Obsidian 側の絞り込みを反映させる
 
 ### ホットキー設定画面にリンク (キーで絞り込み)
 Recommended Hotkey/Current Hotkeyのキーチップ、Displaced commandsのHotkey欄など:
-1. `setting.open()` → `setting.openTabById('hotkeys')` の順に呼んで Hotkeys タブを開く (この 2 つの間に遅延は不要。両方とも同期的に呼べる)
-2. タブの DOM が構築されるのを待つため、`window.setTimeout(..., 0)` で1ティック遅延させる。手順 1 の直後に手順 3 以降を同期的に呼ぶと、タブの DOM がまだ構築されておらず失敗します
-3. `{ modifiers, key }` 形式のフィルタを渡す。`modifiers` は配列である必要があります。Current Hotkey のキーチップなど baked data (`bakedHotkeys`) 由来の値は `modifiers` が文字列なので、渡す前に配列へ変換してください (前述の型の違いと同じ注意点です)。このフィルタ API は Obsidian のバージョンで名前が異なる非公開 API なのでバージョン分岐が必要:
-	- Obsidian 1.13+: `tab.setActiveHotkeyFilter(filter)`
-	- Obsidian 1.12: `tab.setHotkeyFilter(filter)`
-	- バージョン分岐をしない場合には manifest.json を "minAppVersion": "1.13.0", としてください。
+1. `setting.open()` → `setting.openTabById('hotkeys')` の順に呼んで Hotkeys タブを開く
+	- この 2 つの間に遅延は不要で、両方とも同期的に呼べます
+2. タブの DOM が構築されるのを待つため、`window.setTimeout(..., 0)` で1ティック遅延させる
+	- 手順 1 の直後に手順 3 以降を同期的に呼ぶと、タブの DOM がまだ構築されておらず失敗します
+3. `{ modifiers, key }` 形式のフィルタを渡す。
+	- `modifiers` は配列である必要があります。Current Hotkey のキーチップなど baked data (`bakedHotkeys`) 由来の値は `modifiers` が文字列なので、渡す前に配列へ変換してください (前述の型の違いと同じ注意点です)。
+	- このフィルタ API は Obsidian のバージョンで名前が異なる非公開 API です。`HotkeySettingTab` interface で両メソッドとも optional 宣言している通り、Obsidian のバージョン番号を見て分岐するのではなく、メソッドの存在チェック (feature detection) で呼び分けてください:
+		- `tab.setActiveHotkeyFilter` が存在すればそれを呼ぶ (Obsidian 1.13+)
+		- なければ `tab.setHotkeyFilter` を呼ぶ (Obsidian 1.12)
+		- 存在チェックを省略する場合には manifest.json を "minAppVersion": "1.13.0", としてください。
 
 ## アクション関連
 

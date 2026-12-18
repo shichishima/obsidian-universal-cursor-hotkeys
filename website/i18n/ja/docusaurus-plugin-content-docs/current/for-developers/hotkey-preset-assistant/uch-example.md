@@ -1,13 +1,14 @@
 ---
 sidebar_position: 4
-title: Hotkey Preset Assistant — UCH actual example
-sidebar_label: 定義ファイルのサンプル
-description: Universal Cursor Hotkeysにおけるコマンド定義ファイルの実例
+title: Hotkey Preset Assistant — Universal Cursor Hotkeys actual example
+sidebar_label: 実例サンプル
+description: Universal Cursor Hotkeysにおけるコマンド定義ファイルとCSSの実例
 mode: for-developers/hotkey-preset-assistant
 ---
 
-# Hotkey Preset Assistant — 定義ファイルのサンプル
+# Hotkey Preset Assistant — 実例サンプル
 
+## コマンド定義ファイル (YAML)
 [内部アーキテクチャ](/for-developers/hotkey-preset-assistant/internal-architecture) の「コマンド定義ファイルの準備」で示したサンプルに対する、Universal Cursor Hotkeys 自身の実例です。自プラグインが提供しないコマンド (Obsidian 標準コマンドなど) を取り込む例はこのページの Table structure ブロックを見てください。(`id` にコロンを含む文字列を指定します)
 
 Universal Cursor Hotkeys は設定画面内に複数のタブがあるため、参考として `tab` の情報をコメントで記載しています。設定画面を類似の構成にする場合に参考としてください。
@@ -108,3 +109,32 @@ hotkey-preset-assistant:
       - { id: add-cursor-below, name: "Add cursor below", recommended: "Alt+ArrowDown" }
       - { id: add-cursor-above, name: "Add cursor above", recommended: "Alt+ArrowUp" }
 ```
+
+## スタイル定義 (CSS)
+Universal Cursor Hotkeys 自身がこのパターンに使っているスタイル定義の実例です。本仕様は見た目の実装を強制するものではありませんが、参考として [`styles.css`](https://github.com/shichishima/obsidian-universal-cursor-hotkeys/blob/main/styles.css) を公開しています。
+
+`styles.css` は Hotkey Preset Assistant 以外の機能 (設定画面のタブ切り替え UI など) のスタイルも同じファイルに含まれていますので、ファイル内の `/* ── セクション名 ── */` というコメント区切りを目印に、以下のセクションを参照してください。
+
+### 含めるべき (Hotkey Preset Assistant 関連)
+
+| セクション名            | 役割                                                      |
+| ----------------- | ------------------------------------------------------- |
+| Tables             | テーブル全体のレイアウトと行区切り線                                       |
+| KBD chip           | ホットキーを表示する「チップ」風の見た目                                     |
+| Title row          | ブロック見出し行 (開閉トグル含む) のレイアウト                                 |
+| Buttons            | Apply recommended / Set / Override / Open → / Restore 各ボタンのサイズ・余白 |
+| Column headers     | テーブルの列見出し (Command / Recommended Hotkey 等) の見た目          |
+| Data cells         | 各列の値セルの余白・折り返し制御                                         |
+| Clickable KBD chip | ホットキーチップをクリック可能にするホバー演出                                  |
+| Links              | コマンド名リンクや「+N more」リンクの見た目                                |
+| Visibility helpers | 開閉状態に応じた表示/非表示の切り替え                                      |
+| Misc               | 「—」表示や Displaced commands の説明文など細かい装飾                     |
+
+### 除外すべき (Hotkey Preset Assistant と無関係)
+以下は Universal Cursor Hotkeys 固有機能に関するスタイルです。
+
+| セクション名             | 役割                                                           |
+| ------------------- | ------------------------------------------------------------ |
+| QSA frame tab bar    | Universal Cursor Hotkeys の設定画面内の「For everyone / Vim / macOS (Emacs) Style」タブ切り替えUI |
+| Key Upgrades section | Universal Cursor Hotkeys の別機能 (Key Upgrades) 専用のテーブル装飾                            |
+| Vim support section  | Universal Cursor Hotkeys の Vim サポート機能専用のバナー・リストの装飾                                |

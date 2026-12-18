@@ -42,6 +42,6 @@ SDD (Spec-Driven Development) の仕様3点セットに対応する構成にな�
 - **WHAT: [設定画面仕様](/for-developers/hotkey-preset-assistant/user-facing-spec)** — 画面にどんな要素を表示し、どう振る舞うべきか
 - **HOW: [内部アーキテクチャ](/for-developers/hotkey-preset-assistant/internal-architecture)** — API・データ構造と衝突検知・Apply / Restoreの内部実装
 - **TASKS: [実装手順](/for-developers/hotkey-preset-assistant/implementation-steps)** — 実装のステップ一覧
-- (参考) **[定義ファイルのサンプル](/for-developers/hotkey-preset-assistant/uch-example)** — Universal Cursor Hotkeys の実際の設定画面に対応する定義ファイル
+- (参考) **[実例サンプル](/for-developers/hotkey-preset-assistant/uch-example)** — Universal Cursor Hotkeys の実際の設定画面に対応する定義ファイルと CSS
 
 なお、本ページを含め、これらのページは AI コーディングエージェントに直接読み込ませて実装させることを想定して書いています。人間が読んで実装する場合はもちろん、AI に実装作業を任せる場合にもそのまま使えるはずです。

@@ -14,7 +14,7 @@ mode: for-developers/hotkey-preset-assistant
 自分のプラグインの `addCommand()` 定義を解析し、不足情報を補って、最終的に `CommandDef` の配列を作成する
 - コマンド一覧を YAML で出力する
 	- 抽出ロジックの実装は各自で用意。期待するフォーマットは内部アーキテクチャページの「コマンド定義ファイルの準備」を参照
-	- プラグインがインストール時にデフォルトホットキーを設定している場合、それを `recommended` として記載できるかもしれない。ただし複数設定されている場合は考慮が必要
+	- プラグインがインストール時にデフォルトホットキーを設定している場合、それを `recommended` として記載できるかもしれない。ただし 1 コマンドに複数のデフォルトホットキーが設定されている場合、抽出ロジック側でどれを `recommended` にするか自動で決めようとせず、`recommended` は空のまま出力し、次の「手動で調整する」ステップで人が1つ選ぶようにする
 - 出力結果を手動で調整する
 	- これは人手で意図をもって調整する想定
 	- グルーピング (`block`)・表示順序・見出し名称・開閉状態の初期値 (`defaultOpen`)・`recommended` (推奨ホットキー) が対象
@@ -82,60 +82,70 @@ Displaced commands 一覧のUIを用意
 
 全パターンを 1 件ずつ含む例を示します。
 
-次のような内容の Command A～N の 14 個のコマンドを用意します。判定ロジックの動作確認なので実際のプラグインコマンドである必要はなく、またコマンド ID とホットキーの割り当て状態を見るだけなのでコールバックの中身は空で構いません。
+次のような内容の Command A～R の 18 個のコマンドを用意します。判定ロジックの動作確認なので実際のプラグインコマンドである必要はなく、またコマンド ID とホットキーの割り当て状態を見るだけなのでコールバックの中身は空で構いません。
 
 ```ts
 this.addCommand({ id: "command-a", name: "Command A", callback: () => {} });
 ```
 
-- Command A〜I の 9 個
+- Command A〜K の 11 個
 	- 自プラグインのコマンドの想定
 	- `CommandDef` 配列に含める (推奨ホットキーを定義し、設定画面で Hotkey Preset Assistant のテーブルに表示する)
 	- 同一コマンドブロックに表示する
-- Command J〜N の 5 個
+- Command L〜R の 7 個
 	- 外部コマンドの想定
 	- `CommandDef` 配列に含めない
 
 ### 条件
-以下 14 個のコマンドの状態を開始状態とします。
+以下 18 個のコマンドの状態を開始状態とします。
 
 | Command   | Recommended Hotkey | ホットキー割り当て                   |
 | --------- | ------------------ | --------------------------- |
 | Command A | 設定なし               | 割り当てなし                      |
 | Command B | 設定なし               | `Ctrl+D`                    |
-| Command C | `Alt+Down`         | `Alt+Down`                  |
-| Command D | `Alt+Up`           | `Alt+Up`                    |
+| Command C | `Alt+ArrowDown`         | `Alt+ArrowDown`                  |
+| Command D | `Alt+ArrowUp`           | `Alt+ArrowUp`                    |
 | Command E | `Tab`              | `Ctrl+]`                    |
 | Command F | `Shift+Tab`        | 割り当てなし                      |
 | Command G | `Mod+/`            | 割り当てなし                      |
 | Command H | `Ctrl+Shift+[`     | 割り当てなし                      |
 | Command I | `Mod+Shift+Z`      | 割り当てなし                      |
-| Command J | (対象外)              | `Alt+Up`                    |
-| Command K | (対象外)              | `Mod+/`                     |
-| Command L | (対象外)              | `Ctrl+Shift+[`、`Ctrl+Alt+L` |
-| Command M | (対象外)              | `Mod+Shift+Z`               |
-| Command N | (対象外)              | `Mod+Shift+Z`               |
+| Command J | 設定なし               | `Ctrl+Alt+Q`                |
+| Command K | `Mod+Shift+K`      | `Ctrl+Alt+R`                |
+| Command L | (対象外)              | `Alt+ArrowUp`                    |
+| Command M | (対象外)              | `Mod+/`                     |
+| Command N | (対象外)              | `Ctrl+Shift+[`、`Ctrl+Alt+N` |
+| Command O | (対象外)              | `Mod+Shift+Z`               |
+| Command P | (対象外)              | `Mod+Shift+Z`               |
+| Command Q | (対象外)              | `Ctrl+Alt+Q`                |
+| Command R | (対象外)              | `Ctrl+Alt+R`                |
 
 上記のうち、以下のホットキーは複数のコマンドにまたがって割り当てられています。テストのためにはこの通りに競合状態をセットしておき、それ以外のキーには競合が起きないようにしてください。
 
 | ホットキー         | コマンド割り当て (競合状態)            |
 | ------------- | -------------------------- |
-| `Alt+Up`      | Command D・Command J の両方が保持 |
-| `Mod+Shift+Z` | Command M・Command N の両方が保持 |
+| `Alt+ArrowUp`      | Command D・Command L の両方が保持 |
+| `Mod+Shift+Z` | Command O・Command P の両方が保持 |
+| `Ctrl+Alt+Q`  | Command J・Command Q の両方が保持 |
+| `Ctrl+Alt+R`  | Command K・Command R の両方が保持 |
 
 ### 期待結果
-上記の条件のもとで、Command A〜I (自プラグインが提供する 9 個) について表示されるべき Status と Individual ボタンは以下の通りです。Command J〜N は自プラグインの一覧テーブルには表示されないコマンドなので確認の対象外です。
+上記の条件のもとで、Command A〜K (自プラグインが提供する 11 個) について表示されるべき Status と Individual ボタンは以下の通りです。Command L〜R は自プラグインの一覧テーブルには表示されないコマンドなので確認の対象外です。
 
 | Command   | Status                           | Individual ボタン |
 | --------- | --------------------------------- | -------------- |
 | Command A | —                                  | Open →         |
 | Command B | 🟢Custom                          | Open →         |
 | Command C | ✅Set                              | Open →         |
-| Command D | 🔴Conflict(Command J)             | Open →         |
+| Command D | 🔴Conflict(Command L)             | Open →         |
 | Command E | 🟢Custom                          | Open →         |
 | Command F | 🔵Available                       | Set            |
-| Command G | 🟡Used(Command K)                 | Override       |
-| Command H | 🔵Used(Command L)                 | Override       |
-| Command I | 🔴Conflict(Command M, Command N)  | Override       |
+| Command G | 🟡Used(Command M)                 | Override       |
+| Command H | 🔵Used(Command N)                 | Override       |
+| Command I | 🔴Conflict(Command O, Command P)  | Override       |
+| Command J | 🔴Conflict(Command Q)             | Open →         |
+| Command K | 🔴Conflict(Command R)             | Open →         |
 
-なお、手順 5 の衝突検知ロジックは、上記と同じ A～N 14 コマンド分の状態を模したダミーの baked data を使ったユニットテストで検証すると実際に Obsidian へ読み込まなくても機械的に確認できます。
+Command J は推奨ホットキー未定義のまま競合する例、Command K は推奨ホットキーとは別のキーが割り当てられた状態で競合する例で、いずれも 🔴Conflict (パターン1) です。
+
+なお、手順 5 の衝突検知ロジックは、上記と同じ Command A〜R の 18 コマンド分の状態を模したダミーの baked data を使ったユニットテストで検証すると実際に Obsidian へ読み込まなくても機械的に確認できます。
