@@ -174,6 +174,9 @@ Recommended Hotkey / Current Hotkey のキーチップ、Displaced commands の 
 
 - キーの表記は一部 OS で異なります。例えば矢印キーなどは OS 共通で記号表示ですが、Backspace / Delete は macOS では記号 (`⌫` / `⌦`)、Windows / Linux では単語のまま表示します。
 - 保存形式自体はこの出し分けの影響を受けません。`Mod` はOS 非依存の文字列のまま hotkeys.json / baked data に保持され、上記の変換は表示やキー比較など必要になったタイミングでその都度行います。衝突検知のキー比較 (`hotkeyId`) も `Mod` を `⌘` / `Ctrl` に解決せず、文字列のまま比較して問題ありません。
+- キーチップの実装には `<kbd>` や `<span>` など非アンカー要素を使い、クリック可能にする場合は要素に直接クリックハンドラを付けてください。
+	- `<a>` 要素を使うと、ブラウザ / Obsidian 標準のリンク下線・リンク色がそのまま表示されてしまいます。
+	- [スタイル定義 (CSS)](/for-developers/hotkey-preset-assistant/uch-example#css) の `.uch-kbd`/`.uch-kbd-link` はこの前提で書かれており、下線・色のリセットを含んでいません。
 
 ### ホットキーの衝突検知
 ホットキーの衝突状態は画面表示の都度リアルタイムで状態を取得し表示内容に反映させます。
@@ -197,6 +200,26 @@ Recommended Hotkey / Current Hotkey のキーチップ、Displaced commands の 
 ### Displaced 記録のクリーンアップ
 Displaced commands 一覧テーブルを表示するタイミングで、すでに Displaced ではなくなったものを除外するクリーンアップ処理を行います。
 - 画面を描画するたびに、Displaced記録の「元のコマンド」が(ユーザーの手動操作などで)既に何らかのキーを持っていれば、そのDisplaced記録を取り除く。元のコマンドがもう無防備ではないので、記録として残す意味がなくなったため。
+
+### 再描画時のスクロール位置維持
+設定画面内の多くの操作は画面全体の再描画 (`containerEl.empty()` からの再構築) を伴います。ただ再描画するだけだと操作のたびに画面が上端にジャンプしてしまうので、再描画前に `containerEl.scrollTop` を保存し、再構築後に書き戻してください。
+
+```ts
+const scrollTop = containerEl.scrollTop;
+containerEl.empty();
+// ... 再構築 ...
+containerEl.scrollTop = scrollTop;
+```
+
+- 見出しの開閉切り替え (コマンドブロック見出し、Individual 欄の見出し、Displaced commands ブロック見出し)
+- **Apply recommended** / **Set** / **Override** / **Restore** ボタン
+- タブ切り替えなど別画面に移動する場合は、スクロール位置を 0 にリセットして構いません。
+
+### 開閉表示切り替え時のレイアウト崩れ対応
+見出しクリックでの表示 / 非表示の切り替え (開閉切り替え) は次の 2 種類を使い分けてください。
+- ブロックや Displaced commands のテーブル全体のような「丸ごと表示 / 非表示を切り替えたい」箇所は `display: none` 系のクラス (例: `.uch-hidden`) を使ってください。
+- Individual 欄の各行ボタンのような「列幅は保ったまま中身だけ隠したい」箇所は `visibility: hidden` 系のクラス (例: `.uch-vis-hidden`) を使ってください。
+- Individual 欄に `display: none` を使うと、見出し行 (`<th>`) は残ったままデータ行 (`<td>`) だけがレイアウトから消えるため、見出しとデータの列数がずれてテーブルの列が崩れます。
 
 ## ナビゲーション関連
 

@@ -110,10 +110,10 @@ hotkey-preset-assistant:
       - { id: add-cursor-above, name: "Add cursor above", recommended: "Alt+ArrowUp" }
 ```
 
-## スタイル定義 (CSS)
+## スタイル定義 (CSS) \{#css}
 Universal Cursor Hotkeys 自身がこのパターンに使っているスタイル定義の実例です。本仕様は見た目の実装を強制するものではありませんが、参考として [`styles.css`](https://github.com/shichishima/obsidian-universal-cursor-hotkeys/blob/main/styles.css) を公開しています。
 
-`styles.css` は Hotkey Preset Assistant 以外の機能 (設定画面のタブ切り替え UI など) のスタイルも同じファイルに含まれていますので、ファイル内の `/* ── セクション名 ── */` というコメント区切りを目印に、以下のセクションを参照してください。
+`styles.css` は Hotkey Preset Assistant 以外の機能 (設定画面のタブ切り替え UI など) のスタイルも同じファイルに含まれていますので、ファイル内の `/* ── セクション名 ── */` のコメント区切りを目印に、以下のセクションを参照してください。
 
 ### 含めるべき (Hotkey Preset Assistant 関連)
 
