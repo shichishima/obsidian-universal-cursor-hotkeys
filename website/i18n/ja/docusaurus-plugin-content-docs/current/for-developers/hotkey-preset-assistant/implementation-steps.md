@@ -156,3 +156,18 @@ this.addCommand({ id: "command-a", name: "Command A", callback: () => {} });
 Command J は推奨ホットキー未定義のまま競合する例、Command K は推奨ホットキーとは別のキーが割り当てられた状態で競合する例で、いずれも 🔴Conflict (パターン1) です。
 
 なお、手順 5 の衝突検知ロジックは、上記と同じ Command A〜R の 18 コマンド分の状態を模したダミーの baked data を使ったユニットテストで検証すると実際に Obsidian へ読み込まなくても機械的に確認できます。
+
+### UI 文言の確認
+実際の Obsidian で実行しなくても、実装コード中のリテラル文字列と本仕様 ([設定画面仕様](/for-developers/hotkey-preset-assistant/user-facing-spec)) の記載を突き合わせるだけで検出できる取りこぼしがあります。以下を実装コードから検索し、それぞれ該当箇所が存在することを確認してください。
+
+**コマンド一覧テーブル**
+- 列見出し: `Command` / `Recommended Hotkey` / `Current Hotkey` / `Status` / `Individual` (▶/▼プレフィックス込み)
+- ボタン文言: `Apply recommended` / `Set` / `Override` / `Open →`
+- Status 欄: `✅Set` / `🟢Custom` / `🔵Available` / `🔵Used` / `🟡Used` / `🔴Conflict` / `—`
+
+**Displaced commands 一覧テーブル**
+- 列見出し: `Command` / `Assign` / `Hotkey` / `Displaced by` / `Restore`
+	- ボタン列の見出しテキストも対象です。ボタン自体のラベルは正しいのに、同名の列見出し側だけ text を設定し忘れる、という抜けが実際に起きています
+- 空状態の文言: `No displaced commands.`
+
+列見出し用の `<th>` やボタン用の `<button>` など、要素を作る行ごとに本当に text が設定されているかを一つずつ確認するのが確実です。
