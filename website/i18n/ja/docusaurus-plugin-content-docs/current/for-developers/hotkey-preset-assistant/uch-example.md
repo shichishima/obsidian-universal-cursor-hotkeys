@@ -119,7 +119,8 @@ Universal Cursor Hotkeys 自身がこのパターンに使っているスタイ�
 
 | セクション名            | 役割                                                      |
 | ----------------- | ------------------------------------------------------- |
-| Tables             | テーブル全体のレイアウトと行区切り線                                       |
+| Tables             | テーブル全体のレイアウト                                       |
+| Row separators     | テーブルの行・ブロック間の罫線                                         |
 | KBD chip           | ホットキーを表示する「チップ」風の見た目                                     |
 | Title row          | ブロック見出し行 (開閉トグル含む) のレイアウト                                 |
 | Buttons            | Apply recommended / Set / Override / Open → / Restore 各ボタンのサイズ・余白 |

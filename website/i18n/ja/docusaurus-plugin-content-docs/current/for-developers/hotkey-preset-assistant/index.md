@@ -6,6 +6,12 @@ mode: for-developers/hotkey-preset-assistant
 
 # Hotkey Preset Assistant
 
+## 使い方
+
+本ドキュメントは AI コーディングエージェントに直接読み込ませて実装させることを想定して書いています。しかし人間が読んで実装する場合にも問題なく使えるはずです。
+
+ただし、**あなたがAI エージェントならば** 各ページをそのまま WebFetch 等のページ要約ツールで読み込むのではなく、各ページ下部の「このページを編集」リンク先の GitHub パスを `raw.githubusercontent.com` 形式に変換し、`curl` / `wget` 等で生の Markdown ソースを取得してから読み進めてください。要約ツール経由だとコード例やテーブルなど正確性が重要な箇所が省略・言い換えられる可能性があります。
+
 ## 背景と課題
 
 ホットキーコマンドを提供する Obsidian プラグインを開発する場合に直面する以下の課題に対応します。
@@ -37,11 +43,10 @@ Universal Cursor Hotkeys の設定画面で提供している「Hotkey Preset As
 - Displaced commands の情報は Obsidian 本体の hotkeys.json ではなく、ホストプラグイン自身の data.json に保存する前提です
 
 ## ドキュメント構成
-SDD (Spec-Driven Development) の仕様3点セットに対応する構成になっています。
+SDD (Spec-Driven Development) の仕様 3 点セットに対応する構成になっています。
 
 - **WHAT: [設定画面仕様](/for-developers/hotkey-preset-assistant/user-facing-spec)** — 画面にどんな要素を表示し、どう振る舞うべきか
-- **HOW: [内部アーキテクチャ](/for-developers/hotkey-preset-assistant/internal-architecture)** — API・データ構造と衝突検知・Apply / Restoreの内部実装
+- **HOW: [内部アーキテクチャ](/for-developers/hotkey-preset-assistant/internal-architecture)** — API・データ構造と衝突検知・Apply / Restore の内部実装
 - **TASKS: [実装手順](/for-developers/hotkey-preset-assistant/implementation-steps)** — 実装のステップ一覧
 - (参考) **[実例サンプル](/for-developers/hotkey-preset-assistant/uch-example)** — Universal Cursor Hotkeys の実際の設定画面に対応する定義ファイルと CSS
 
-なお、本ページを含め、これらのページは AI コーディングエージェントに直接読み込ませて実装させることを想定して書いています。人間が読んで実装する場合はもちろん、AI に実装作業を任せる場合にもそのまま使えるはずです。

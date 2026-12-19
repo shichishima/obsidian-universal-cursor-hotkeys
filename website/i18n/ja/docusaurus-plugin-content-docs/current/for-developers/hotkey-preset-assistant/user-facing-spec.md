@@ -11,9 +11,9 @@ mode: for-developers/hotkey-preset-assistant
 本ページにおけるテーブル構成、ステータス文言、ボタン文言、絵文字は本仕様の推奨表現です。他プラグインでも同じ表現を使うことでユーザーはどのプラグインでも同じパターンとして認識できます。独自の表現に変更することも可能ですがユーザが混乱する可能性がある点に留意してください。
 
 ## 概要
-Hotkey Preset Assistant は2種類のブロックからなります。下図は Universal Cursor Hotkeys の設定画面 (For everyone タブ) での例です。実際には Command 欄には自プラグインのコマンドが列記されます。
+Hotkey Preset Assistant は 2 種類のブロックからなります。下図は Universal Cursor Hotkeys の設定画面 (For everyone タブ) での例です。実際には Command 欄には自プラグインのコマンドが列記されます。
 
-- コマンドブロック (1個以上、複数可)
+- コマンドブロック (1 個以上、複数可)
 	- 「開閉可能な見出し」「**Apply recommended** ボタン」「コマンド一覧テーブル」で構成されます。
 	- 下図の「Add cursor」のブロックです。
 - Displaced commands ブロック (1 個)
@@ -24,7 +24,7 @@ Hotkey Preset Assistant は2種類のブロックからなります。下図は 
 
 ここで **Apply recommended** ボタンを押すとこのようになります。
 - 2 つのコマンド Add cursor below / Add cursor above はともに推奨ホットキーが設定されました。
-- 2行目、`command` + ↑ キーには元は Move line up コマンドが割り当てられていましたが、**Apply recommended** ボタン押下によって Add cursor below コマンドで上書きされました。
+- 2 行目、`command` + ↑ キーには元は Move line up コマンドが割り当てられていましたが、**Apply recommended** ボタン押下によって Add cursor above コマンドで上書きされました。
 - 推奨ホットキーを全て設定したので **Apply recommended** ボタンが disabled になっています。
 - 上書き設定された方のコマンド (元々設定されていた Move line up コマンド) が Displaced commands に退避されました。
 
