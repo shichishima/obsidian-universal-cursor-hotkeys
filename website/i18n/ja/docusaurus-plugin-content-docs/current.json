@@ -1,0 +1,26 @@
+{
+  "version.label": {
+    "message": "Next",
+    "description": "The label for version current"
+  },
+  "sidebar.docsSidebar.category.For everyone": {
+    "message": "For everyone",
+    "description": "The label for category 'For everyone' in sidebar 'docsSidebar'"
+  },
+  "sidebar.docsSidebar.category.Vim mode": {
+    "message": "Vim mode",
+    "description": "The label for category 'Vim mode' in sidebar 'docsSidebar'"
+  },
+  "sidebar.docsSidebar.category.macOS (Emacs) style": {
+    "message": "macOS (Emacs) style",
+    "description": "The label for category 'macOS (Emacs) style' in sidebar 'docsSidebar'"
+  },
+  "sidebar.docsSidebar.category.For Developers": {
+    "message": "プラグイン開発者向け",
+    "description": "The label for category 'For Developers' in sidebar 'docsSidebar'"
+  },
+  "sidebar.docsSidebar.category.Hotkey Preset Assistant": {
+    "message": "Hotkey Preset Assistant",
+    "description": "The label for category 'Hotkey Preset Assistant' in sidebar 'docsSidebar'"
+  }
+}
