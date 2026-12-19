@@ -173,7 +173,7 @@ Recommended Hotkey / Current Hotkey のキーチップ、Displaced commands の 
 | 例              | `⌘⇧ K`                                 | `Ctrl+Shift+K`                         |
 
 - キーの表記は一部 OS で異なります。例えば矢印キーなどは OS 共通で記号表示ですが、Backspace / Delete は macOS では記号 (`⌫` / `⌦`)、Windows / Linux では単語のまま表示します。
-- 保存形式自体はこの出し分けの影響を受けません。`Mod` はOS 非依存の文字列のまま hotkeys.json / baked data に保持され、上記の変換は表示やキー比較など必要になったタイミングでその都度行います。衝突検知のキー比較 (`hotkeyId`) も `Mod` を `⌘` / `Ctrl` に解決せず、文字列のまま比較して問題ありません。
+- 保存形式自体はこの出し分けの影響を受けません — hotkeys.json と自分で定義する `recommended` の値については、`Mod` は OS 非依存の文字列のまま保持されます。一方で baked data (`hotkeyManager.bake()` が生成する `bakedHotkeys` — 衝突検知が実際に読み取るデータ) は事情が異なります。実機で確認したところ、baked される時点で Obsidian が `Mod` を具体的なプラットフォーム依存のキー (macOS では `Meta`、Windows/Linux では `Ctrl`) に解決してしまいます。そのため衝突検知のキー比較 (`hotkeyId`) では、自分の `recommended` 側に含まれる文字通りの `Mod` を、baked data と比較する前に同じプラットフォーム依存のキーへ解決する必要があります (`Platform.isMacOS` などを使用)。`Mod` を文字列のまま baked data と比較すると、`Mod` が関わるケースで一致や衝突を検出できずに見逃してしまいます。
 - キーチップの実装には `<kbd>` や `<span>` など非アンカー要素を使い、クリック可能にする場合は要素に直接クリックハンドラを付けてください。
 	- `<a>` 要素を使うと、ブラウザ / Obsidian 標準のリンク下線・リンク色がそのまま表示されてしまいます。
 	- [スタイル定義 (CSS)](/for-developers/hotkey-preset-assistant/uch-example#css) の `.uch-kbd`/`.uch-kbd-link` はこの前提で書かれており、下線・色のリセットを含んでいません。

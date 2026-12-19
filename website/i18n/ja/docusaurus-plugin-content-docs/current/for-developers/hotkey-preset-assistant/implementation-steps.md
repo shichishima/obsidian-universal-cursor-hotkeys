@@ -163,7 +163,8 @@ Command J は推奨ホットキー未定義のまま競合する例、Command K 
 **コマンド一覧テーブル**
 - 列見出し: `Command` / `Recommended Hotkey` / `Current Hotkey` / `Status` / `Individual` (▶/▼プレフィックス込み)
 - ボタン文言: `Apply recommended` / `Set` / `Override` / `Open →`
-- Status 欄: `✅Set` / `🟢Custom` / `🔵Available` / `🔵Used` / `🟡Used` / `🔴Conflict` / `—`
+- Status 欄: `✅Set` / `🟢Custom` / `🔵Available` / `🔵Used(コマンド名)` / `🟡Used(コマンド名)` / `🔴Conflict(コマンド名)` / `—`
+	- 絵文字+ラベルの接頭辞だけでなく、丸括弧での囲みそのものも仕様で定められています — 一度ではなく複数回実際に起きた抜け漏れです: `🟡Used(コマンド名)` ではなく `🟡Used: コマンド名` のようにコロン区切りで実装してしまうケース。
 
 **Displaced commands 一覧テーブル**
 - 列見出し: `Command` / `Assign` / `Hotkey` / `Displaced by` / `Restore`

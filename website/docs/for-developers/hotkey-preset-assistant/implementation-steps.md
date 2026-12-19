@@ -163,7 +163,8 @@ There are gaps that can be caught just by cross-checking the literal strings in 
 **Command list table**
 - Column headers: `Command` / `Recommended Hotkey` / `Current Hotkey` / `Status` / `Individual` (including the ▶/▼ prefix)
 - Button labels: `Apply recommended` / `Set` / `Override` / `Open →`
-- Status column: `✅Set` / `🟢Custom` / `🔵Available` / `🔵Used` / `🟡Used` / `🔴Conflict` / `—`
+- Status column: `✅Set` / `🟢Custom` / `🔵Available` / `🔵Used(command name)` / `🟡Used(command name)` / `🔴Conflict(command name)` / `—`
+	- The parenthesis wrapping itself is mandated, not just the emoji+label prefix — a real gap that's happened more than once: rendering it as `🟡Used: command name` (colon-separated) instead of `🟡Used(command name)`.
 
 **Displaced commands list table**
 - Column headers: `Command` / `Assign` / `Hotkey` / `Displaced by` / `Restore`
