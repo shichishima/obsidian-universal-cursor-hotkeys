@@ -64,10 +64,16 @@ function useDocTOC() {
   };
 }
 
+const MODES: readonly Mode[] = ['for-everyone', 'vim-mode', 'macos-emacs-style'];
+
 export default function DocItemLayout({children}: Props): ReactNode {
   const docTOC = useDocTOC();
   const {metadata, frontMatter} = useDoc();
-  const mode = (frontMatter as {mode?: Mode}).mode;
+  // `mode` is also reused as a looser grouping key by OtherPages (e.g.
+  // `for-developers/hotkey-preset-assistant`), so only the 3 real modes
+  // should trigger this tab bar.
+  const rawMode = (frontMatter as {mode?: string}).mode;
+  const mode = MODES.includes(rawMode as Mode) ? (rawMode as Mode) : undefined;
   const showModeTabs =
     Boolean(mode) || (frontMatter as {show_mode_tabs?: boolean}).show_mode_tabs === true;
   return (
