@@ -5,3 +5,47 @@ mode: for-developers/hotkey-preset-assistant
 ---
 
 # Hotkey Preset Assistant
+
+## How to use this documentation
+
+This document is written to be fed directly to an AI coding agent for implementation. It should also work fine if a human reads it and implements it directly.
+
+However, **if you are an AI agent**, don't read each page through a page-summarizing tool like WebFetch — instead, convert the GitHub path behind the "Edit this page" link at the bottom of each page into a `raw.githubusercontent.com` URL, and fetch the raw Markdown source with `curl`/`wget` before reading further. Reading through a summarizing tool risks omitting or paraphrasing accuracy-critical parts such as code examples and tables.
+
+## Background and problems
+
+This addresses the following challenges faced when developing an Obsidian plugin that provides hotkey commands.
+- The standard Hotkeys settings screen just lists every command, making it hard to tell what commands exist
+- Users have to set up many commands one at a time
+- Assigning hotkeys programmatically instead of through default settings risks breaking the user's existing hotkey assignments (Obsidian's own defaults, or another plugin's hotkeys the user set themselves)
+- If the user wants to revert to the original assignment, they have to note it down themselves beforehand
+
+## Purpose and goals
+The "Hotkey Preset Assistant" provided in Universal Cursor Hotkeys' own settings screen is a mechanism for safely bulk-applying recommended hotkeys.
+
+It does the following:
+- Lists the settings screen's commands grouped into blocks
+- Shows each command's current hotkey assignment status
+- Bulk-applies the plugin developer's recommended hotkeys (an "Apply recommended" button per command block)
+- Overwrites existing assignments when applying hotkeys, but records which command lost its hotkey
+- Lets the user restore a displaced hotkey assignment later (the "Restore" button in the Displaced commands section)
+
+## Out of scope / not covered
+
+- Not distributed as a library or npm package. The intent is for developers to read this spec and implement it in their own plugin
+- Does not replace Obsidian's standard Hotkeys settings screen — it's meant to add a feature to your own plugin's settings screen for checking and configuring hotkey status
+- Only commands the developer explicitly lists get rewritten, which is basically your own plugin's own commands. You can optionally include Obsidian's standard commands or another plugin's commands, but that isn't necessarily recommended
+
+## Prerequisites and constraints
+
+- Forcing default settings on install violates Obsidian's guidelines, so the design assumes an explicit user action (such as clicking "Apply recommended") as the trigger
+- Depends on some undocumented private APIs around `app.hotkeyManager`, which carries a risk of breaking in a future Obsidian version
+- Displaced commands' information is assumed to be saved in the host plugin's own `data.json`, not Obsidian's own `hotkeys.json`
+
+## Document structure
+Structured to match the SDD (Spec-Driven Development) three-document spec set.
+
+- **WHAT: [User-facing spec](/for-developers/hotkey-preset-assistant/user-facing-spec)** — what elements the screen shows, and how they should behave
+- **HOW: [Internal architecture](/for-developers/hotkey-preset-assistant/internal-architecture)** — API and data structures, and the internal implementation of conflict detection, Apply, and Restore
+- **TASKS: [Implementation steps](/for-developers/hotkey-preset-assistant/implementation-steps)** — a list of implementation steps
+- (reference) **[Real-world example](/for-developers/hotkey-preset-assistant/uch-example)** — the definition file and CSS behind Universal Cursor Hotkeys' own actual settings screen

@@ -1,0 +1,14 @@
+{
+  "version.label": {
+    "message": "Next",
+    "description": "The label for version current"
+  },
+  "sidebar.docsSidebar.category.For Developers": {
+    "message": "插件开发者",
+    "description": "The label for category 'For Developers' in sidebar 'docsSidebar'"
+  },
+  "sidebar.docsSidebar.category.Hotkey Preset Assistant": {
+    "message": "Hotkey Preset Assistant",
+    "description": "The label for category 'Hotkey Preset Assistant' in sidebar 'docsSidebar'"
+  }
+}
