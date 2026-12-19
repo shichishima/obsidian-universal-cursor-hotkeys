@@ -163,7 +163,8 @@ Command J 是推荐快捷键未定义状态下发生冲突的示例，Command K 
 **命令列表表格**
 - 列标题：`Command` / `Recommended Hotkey` / `Current Hotkey` / `Status` / `Individual`(含 ▶/▼ 前缀)
 - 按钮文字：`Apply recommended` / `Set` / `Override` / `Open →`
-- Status 列：`✅Set` / `🟢Custom` / `🔵Available` / `🔵Used` / `🟡Used` / `🔴Conflict` / `—`
+- Status 列：`✅Set` / `🟢Custom` / `🔵Available` / `🔵Used(命令名称)` / `🟡Used(命令名称)` / `🔴Conflict(命令名称)` / `—`
+	- 括号本身也是规格强制要求的，不仅仅是表情符号+标签前缀——这是一个不止发生过一次的真实疏漏：把 `🟡Used(命令名称)` 写成了用冒号分隔的 `🟡Used: 命令名称`。
 
 **Displaced commands 列表表格**
 - 列标题：`Command` / `Assign` / `Hotkey` / `Displaced by` / `Restore`

@@ -171,7 +171,7 @@ Recommended Hotkey / Current Hotkey 的快捷键芯片、Displaced commands 的 
 | 示例 | `⌘⇧ K` | `Ctrl+Shift+K` |
 
 - 按键的表示方式在部分操作系统上有所不同。例如方向键在各操作系统上统一以符号显示，但 Backspace / Delete 在 macOS 上显示为符号(`⌫` / `⌦`)，在 Windows / Linux 上则仍显示为单词。
-- 保存格式本身不受这种区分显示的影响。`Mod` 会以与操作系统无关的字符串形式保存在 hotkeys.json / baked data 中，上述转换只在需要显示或比较按键等时刻才逐次进行。冲突检测的按键比较(`hotkeyId`)同样不需要先将 `Mod` 解析为 `⌘` / `Ctrl`，直接以字符串形式比较即可。
+- 保存格式本身不受这种区分显示的影响——对于 hotkeys.json 以及你自己定义的 `recommended` 值来说，`Mod` 会保持为与操作系统无关的字符串。但 baked data(`hotkeyManager.bake()` 生成的 `bakedHotkeys`——冲突检测实际读取的数据)情况不同：经实机确认，Obsidian 在 bake 时会把 `Mod` 解析为具体的平台按键（macOS 上是 `Meta`，Windows/Linux 上是 `Ctrl`）。因此冲突检测的按键比较（`hotkeyId`）必须先把自己 `recommended` 值里字面量的 `Mod` 解析为同样的平台按键（例如通过 `Platform.isMacOS`），再与 baked data 比较——如果直接以字符串形式比较 `Mod`，在涉及 `Mod` 的情况下会悄无声息地检测不到匹配或冲突。
 - 快捷键芯片的实现请使用 `<kbd>` 或 `<span>` 等非锚点元素，如需可点击，请直接在该元素上添加点击处理程序。
 	- 如果使用 `<a>` 元素，浏览器 / Obsidian 标准的链接下划线、链接颜色会原样显示出来。
 	- [样式定义 (CSS)](/for-developers/hotkey-preset-assistant/uch-example#css) 中的 `.uch-kbd`/`.uch-kbd-link` 正是基于这一前提编写的，并不包含下划线、颜色的重置。
