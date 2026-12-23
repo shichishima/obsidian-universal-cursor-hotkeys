@@ -61,12 +61,13 @@ const app = this.app as unknown as ObsidianInternals;
 
 ## 設定画面への組み込み方法
 
-### 設定画面の構築方法 3 パターン
+### 設定画面の構築方法 4 パターン
 Obsidian においてプラグイン設定画面を構築する方式にはいくつかのパターンがあります。設定画面に Hotkey Preset Assistant を組み込む際には対象プラグインの現状のパターンを確認し、それを踏襲して実装してください。
 
-1. **`display()` を直接オーバーライドする方式:** 従来からある最も一般的な方式です。`display()` 内の `containerEl` に直接描画します。
+1. **`display()` を直接オーバーライドする方式:** 一般的な [従来からある方式](https://docs.obsidian.md/plugins/ui/settings#Legacy%20imperative%20display()%20approach) です。`display()` 内の `containerEl` に直接描画します。
 2. **自プラグイン独自の宣言的アダプタを持つ方式**: `display()` 自体は薄いラッパーで、実体は独自のページ / セクション定義配列を自前で解釈して描画する方式です。この場合も `display()` は呼ばれるので、通常は `display()` に差し込むだけで動作します。
 3. **宣言的設定 API による方式 (Obsidian 1.13 以降)**: 現在の Obsidian には `getSettingDefinitions()` などの宣言的レンダリングの仕組みが用意されています。対象プラグインが `getSettingDefinitions()` を実装していて、それが空でない配列を返す場合、**Obsidian 本体は `display()` を呼び出しません**。そのため、1. の方式で `display()` で描画しても画面に反映されません。この場合は次節のように実装します。
+4. **宣言的設定 API と `display()` オーバーライドの併用**: Obsidian 公式移行ガイドで [Path B: dual support](https://docs.obsidian.md/plugins/guides/migrate-declarative-settings#Path+B%3A+dual+support) として提示されている方式です。Obsidian のバージョンによる自動切り替えや、プラグイン設定でユーザーが切り替える場合があります。どちらの場合も両方のコードパスに描画処理を組み込む必要があります。
 
 もし対象プラグインが現時点で設定画面を持っていない場合は、上記いずれかの方式で `PluginSettingTab` 継承クラス自体を実装することになります。
 

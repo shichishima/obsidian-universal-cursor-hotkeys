@@ -61,12 +61,13 @@ const app = this.app as unknown as ObsidianInternals;
 
 ## 如何集成到设置页面
 
-### 构建设置页面的 3 种模式
+### 构建设置页面的 4 种模式
 在 Obsidian 中，构建插件设置页面的方式存在若干种模式。将 Hotkey Preset Assistant 集成到设置页面时，请先确认目标插件当前采用的是哪种模式，并按该模式实现。
 
-1. **直接重写 `display()` 的方式：** 历来最常见的方式。直接在 `display()` 内的 `containerEl` 中渲染。
+1. **直接重写 `display()` 的方式：** 常见的[传统方式](https://docs.obsidian.md/plugins/ui/settings#Legacy%20imperative%20display()%20approach)。直接在 `display()` 内的 `containerEl` 中渲染。
 2. **拥有自定义声明式适配器的方式**：`display()` 本身只是一层薄封装，实际渲染逻辑是自行解析独立的页面 / 分区定义数组。这种情况下 `display()` 仍然会被调用，所以通常只需在 `display()` 中插入即可正常工作。
 3. **基于声明式设置 API 的方式 (Obsidian 1.13 及以上)**：较新版本的 Obsidian 提供了 `getSettingDefinitions()` 等声明式渲染机制。如果目标插件实现了 `getSettingDefinitions()`，并且该方法返回非空数组，**Obsidian 本体将不再调用 `display()`**。因此即使按方式 1 在 `display()` 中渲染，也不会反映到画面上。这种情况请按下一节的方式实现。
+4. **声明式设置 API 与 `display()` 重写并用的方式**：这是 Obsidian 官方迁移指南中提出的 [Path B: dual support](https://docs.obsidian.md/plugins/guides/migrate-declarative-settings#Path+B%3A+dual+support) 模式。既可能由 Obsidian 根据自身版本自动切换，也可能由插件自身的设置让用户切换。无论哪种情况，都需要将渲染逻辑同时接入两条代码路径。
 
 如果目标插件目前还没有设置页面，则需要用上述其中一种方式自行实现 `PluginSettingTab` 的子类。
 

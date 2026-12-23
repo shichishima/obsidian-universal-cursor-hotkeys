@@ -49,3 +49,4 @@ Structured to match the SDD (Spec-Driven Development) three-document spec set.
 - **HOW: [Internal architecture](/for-developers/hotkey-preset-assistant/internal-architecture)** — API and data structures, and the internal implementation of conflict detection, Apply, and Restore
 - **TASKS: [Implementation steps](/for-developers/hotkey-preset-assistant/implementation-steps)** — a list of implementation steps
 - (reference) **[Real-world example](/for-developers/hotkey-preset-assistant/uch-example)** — the definition file and CSS behind Universal Cursor Hotkeys' own actual settings screen
+- (reference) **[Changelog](/for-developers/hotkey-preset-assistant/changelog)**

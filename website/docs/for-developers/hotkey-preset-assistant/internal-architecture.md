@@ -61,12 +61,13 @@ const app = this.app as unknown as ObsidianInternals;
 
 ## How to integrate into the settings screen
 
-### 3 patterns for building a settings screen
+### 4 patterns for building a settings screen
 There are several patterns for building a plugin's settings screen in Obsidian. When integrating Hotkey Preset Assistant into a settings screen, check which pattern the target plugin currently uses and implement accordingly.
 
-1. **Directly overriding `display()`:** The long-standing, most common pattern. Renders directly into the `containerEl` inside `display()`.
+1. **Directly overriding `display()`:** A common, [legacy pattern](https://docs.obsidian.md/plugins/ui/settings#Legacy%20imperative%20display()%20approach). Renders directly into the `containerEl` inside `display()`.
 2. **Having your own custom declarative adapter:** `display()` itself is a thin wrapper, and the actual rendering interprets your own page/section definition array. `display()` is still called in this case, so hooking into `display()` usually works as-is.
 3. **Obsidian's declarative settings API (Obsidian 1.13+):** Recent versions of Obsidian provide a declarative rendering mechanism via `getSettingDefinitions()` and related methods. If the target plugin implements `getSettingDefinitions()` and it returns a non-empty array, **Obsidian's core never calls `display()`**. So rendering into `display()` via pattern 1 above won't show up on screen. Implement this case as described in the next section.
+4. **Combining the declarative settings API with a `display()` override:** This is the pattern Obsidian's own migration guide presents as [Path B: dual support](https://docs.obsidian.md/plugins/guides/migrate-declarative-settings#Path+B%3A+dual+support). Which one actually runs may be switched automatically by Obsidian's own version check, or by a setting of the plugin's own that lets the user switch. Either way, you need to wire the rendering into both code paths.
 
 If the target plugin doesn't have a settings screen yet, you'll need to implement the `PluginSettingTab` subclass itself using one of the patterns above.
 

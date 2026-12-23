@@ -49,4 +49,5 @@ SDD (Spec-Driven Development) の仕様 3 点セットに対応する構成に�
 - **HOW: [内部アーキテクチャ](/for-developers/hotkey-preset-assistant/internal-architecture)** — API・データ構造と衝突検知・Apply / Restore の内部実装
 - **TASKS: [実装手順](/for-developers/hotkey-preset-assistant/implementation-steps)** — 実装のステップ一覧
 - (参考) **[実例サンプル](/for-developers/hotkey-preset-assistant/uch-example)** — Universal Cursor Hotkeys の実際の設定画面に対応する定義ファイルと CSS
+- (参考) **[変更履歴](/for-developers/hotkey-preset-assistant/changelog)**
 

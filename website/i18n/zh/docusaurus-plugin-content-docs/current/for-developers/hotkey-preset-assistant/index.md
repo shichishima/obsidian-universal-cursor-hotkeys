@@ -49,3 +49,4 @@ Universal Cursor Hotkeys 设置页面提供的「Hotkey Preset Assistant」，�
 - **HOW: [内部架构](/for-developers/hotkey-preset-assistant/internal-architecture)** — API、数据结构，以及冲突检测、Apply / Restore 的内部实现
 - **TASKS: [实现步骤](/for-developers/hotkey-preset-assistant/implementation-steps)** — 实现步骤列表
 - (参考) **[实例示例](/for-developers/hotkey-preset-assistant/uch-example)** — 对应 Universal Cursor Hotkeys 实际设置页面的定义文件与 CSS
+- (参考) **[更新日志](/for-developers/hotkey-preset-assistant/changelog)**
