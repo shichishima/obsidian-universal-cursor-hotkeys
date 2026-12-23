@@ -10,7 +10,6 @@ mode: for-developers/hotkey-preset-assistant
 
 ## 使用する非公開 API
 Hotkey Preset Assistant では、npm `obsidian` パッケージの型定義ファイル ([`obsidian.d.ts`](https://github.com/obsidianmd/obsidian-api/blob/master/obsidian.d.ts)) に型定義がない以下の非公開 API を自前で interface 宣言したうえで利用します。
-
 Obsidian のバージョンアップにより内部挙動が変わる可能性がある点はご留意ください。
 
 ```ts
@@ -60,6 +59,32 @@ const app = this.app as unknown as ObsidianInternals;
 | `setting.open()`                 | 設定画面を開きます。                                                                                         |
 | `setting.openTabById('hotkeys')` | (設定画面を開いた後に実行することで) Hotkeys タブを開き、そのタブのインスタンス (`HotkeySettingTab`) を返します。タブが未初期化の場合は `null` を返します。 |
 
+## 設定画面への組み込み方法
+
+### 設定画面の構築方法 3 パターン
+Obsidian においてプラグイン設定画面を構築する方式にはいくつかのパターンがあります。設定画面に Hotkey Preset Assistant を組み込む際には対象プラグインの現状のパターンを確認し、それを踏襲して実装してください。
+
+1. **`display()` を直接オーバーライドする方式:** 従来からある最も一般的な方式です。`display()` 内の `containerEl` に直接描画します。
+2. **自プラグイン独自の宣言的アダプタを持つ方式**: `display()` 自体は薄いラッパーで、実体は独自のページ / セクション定義配列を自前で解釈して描画する方式です。この場合も `display()` は呼ばれるので、通常は `display()` に差し込むだけで動作します。
+3. **宣言的設定 API による方式 (Obsidian 1.13 以降)**: 現在の Obsidian には `getSettingDefinitions()` などの宣言的レンダリングの仕組みが用意されています。対象プラグインが `getSettingDefinitions()` を実装していて、それが空でない配列を返す場合、**Obsidian 本体は `display()` を呼び出しません**。そのため、1. の方式で `display()` で描画しても画面に反映されません。この場合は次節のように実装します。
+
+もし対象プラグインが現時点で設定画面を持っていない場合は、上記いずれかの方式で `PluginSettingTab` 継承クラス自体を実装することになります。
+
+### `getSettingDefinitions()` による実装
+Hotkey Preset Assistant を実装する前に、対象プラグインの `PluginSettingTab` 継承クラスが `getSettingDefinitions()` を実装しているか確認してください (grep で十分です)。実装している場合、`display()` ではなく `getSettingDefinitions()` が返す配列に以下の形の要素を追加して組み込みます。
+
+```ts
+{
+  name: "Hotkey Preset Assistant",
+  searchable: false,
+  render: (setting) => renderHotkeyPresetAssistant(setting.settingEl, plugin),
+}
+```
+
+- `render` の引数 (`setting`) の `settingEl` が実際の描画先の DOM 要素です。
+- この配列が複数のページ / セクションに分けて呼ばれる構造になっている場合 (サブページごとに共通のユーティリティ用コールバックを使い回している場合など)、組み込み先を間違えると Hotkey Preset Assistant が複数回 (ページ数分) 描画されてしまいます。既存の共有コールバックに相乗りさせず、専用のエントリを 1 箇所だけに追加してください。
+- `obsidian` npm パッケージのバージョンによっては型定義が存在しない場合があります (1.13.0 より前)。その場合にはこれらの構造的な型を自前で (手書きの `interface` で) 用意してください。
+
 ## データ定義
 
 以降のデータ定義および実装内容は Obsidian 自体の仕様ではなく、Hotkey Preset Assistant というパターンそのものの設計です。同じ目的を達成できるのであればプラグインごとの実装に合わせて変更して構いません。
@@ -99,7 +124,6 @@ hotkey-preset-assistant:
 ### ブロックの定義
 
 前節の YAML ファイルに基づき、Hotkey Preset Assistant 対象のコマンドすべてを 1 つのフラットな配列として静的に定義します。
-
 ```ts
 interface CommandDef {
 	block: string;                // ブロック識別子。同じ値の定義が1つの表にまとまる
@@ -118,6 +142,10 @@ interface CommandDef {
 	- 上記静的定義に依存： ブロック内の一覧テーブルでの表示順序は上記静的定義の定義順です。
 	- Universal Cursor Hotkeys では For everyone タブで表示するブロックと macOS (Emacs) Style タブで表示するブロックを分けることで別の画面で別の Hotkey Preset Assistant を表示させています。
 - Universal Cursor Hotkeys では共通化できていませんが、`id`、`name` は本来 `addCommand()` の定義と一致するように共通の定義とすることが望ましいです。
+- `name` は自プラグインが所有するコマンドの表示名です。表示の際は `CommandDef.name` の値をそのまま使ってください。
+	- レジストリ参照による `app.commands.commands` からの動的取得は不要です。
+	- 動的取得するとコマンドの名前にプラグインの表示名を自動的に前置するので、`Kill line` ではなく `Universal Cursor Hotkeys: Kill line` のように表示されてしまいます。
+	- 動的なレジストリ参照が必要になるのは、自プラグインが所有していない他のコマンド名 (次節 `DisplacedCommand.commandName`、Status 欄の競合コマンド名など) を扱う場合に限られます。
 
 ### Displaced commands データ
 
@@ -126,10 +154,10 @@ Displaced commands 一覧テーブルの内容を以下の形式で保持し、`
 ```ts
 interface DisplacedCommand {
 	fullId: string;        // ホットキーを奪われた側のコマンドの完全ID (Command欄のリンク先)。CommandDef.fullId と同じ形式で、`app.commands.commands` に登録されている実際のID (例: 'editor:table-row-before'、他プラグインなら 'そのプラグインID:コマンドID')。奪われた側は自プラグインが所有していないコマンドなので、常にこの完全形で持つ
-	commandName: string;   // 同、表示名 (Command欄に出す名前)
+	commandName: string;   // 同、表示名 (Command欄に出す名前)。奪われた側は自プラグインの所有ではないので、前節のルールどおり、動的なレジストリ参照 (app.commands.commands) で取得する
 	hotkey: Hotkey;        // 奪われたホットキー (Hotkey欄に出す値)
 	byCommandId: string;   // 奪った側 (自プラグイン) のコマンドのローカルID (CommandDef.id)
-	byCommandName: string; // 同、表示名 (Displaced by欄に出す名前)
+	byCommandName: string; // 同、表示名 (Displaced by欄に出す名前)。奪った側は自プラグイン所有なので、前節のルールどおり、対応する CommandDef.name をそのまま使う (動的取得は不要)
 }
 ```
 
