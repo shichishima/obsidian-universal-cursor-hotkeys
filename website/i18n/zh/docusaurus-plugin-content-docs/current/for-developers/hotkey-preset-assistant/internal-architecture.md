@@ -59,6 +59,32 @@ const app = this.app as unknown as ObsidianInternals;
 | `setting.open()` | 打开设置页面。 |
 | `setting.openTabById('hotkeys')` | (在打开设置页面之后执行)打开 Hotkeys 标签页，并返回该标签页的实例(`HotkeySettingTab`)。如果该标签页尚未初始化，则返回 `null`。 |
 
+## 如何集成到设置页面
+
+### 构建设置页面的 3 种模式
+在 Obsidian 中，构建插件设置页面的方式存在若干种模式。将 Hotkey Preset Assistant 集成到设置页面时，请先确认目标插件当前采用的是哪种模式，并按该模式实现。
+
+1. **直接重写 `display()` 的方式：** 历来最常见的方式。直接在 `display()` 内的 `containerEl` 中渲染。
+2. **拥有自定义声明式适配器的方式**：`display()` 本身只是一层薄封装，实际渲染逻辑是自行解析独立的页面 / 分区定义数组。这种情况下 `display()` 仍然会被调用，所以通常只需在 `display()` 中插入即可正常工作。
+3. **基于声明式设置 API 的方式 (Obsidian 1.13 及以上)**：较新版本的 Obsidian 提供了 `getSettingDefinitions()` 等声明式渲染机制。如果目标插件实现了 `getSettingDefinitions()`，并且该方法返回非空数组，**Obsidian 本体将不再调用 `display()`**。因此即使按方式 1 在 `display()` 中渲染，也不会反映到画面上。这种情况请按下一节的方式实现。
+
+如果目标插件目前还没有设置页面，则需要用上述其中一种方式自行实现 `PluginSettingTab` 的子类。
+
+### 通过 `getSettingDefinitions()` 实现
+在实现 Hotkey Preset Assistant 之前，请先确认目标插件的 `PluginSettingTab` 子类是否实现了 `getSettingDefinitions()` (用 grep 检查即可)。如果已实现，则不要集成到 `display()`，而是向 `getSettingDefinitions()` 返回的数组中添加如下形式的元素。
+
+```ts
+{
+  name: "Hotkey Preset Assistant",
+  searchable: false,
+  render: (setting) => renderHotkeyPresetAssistant(setting.settingEl, plugin),
+}
+```
+
+- `render` 的参数(`setting`)中的 `settingEl` 就是实际的渲染目标 DOM 元素。
+- 如果该数组的结构是分成多个页面 / 分区分别调用的(例如各个子页面共用同一个工具性回调函数)，一旦集成位置选错，Hotkey Preset Assistant 就会被重复渲染(渲染次数等于页面数)。请不要搭载在现有的共用回调上，而是只在一处添加专用的条目。
+- 根据目标插件所固定的 `obsidian` npm 包版本不同，这些类型定义可能并不存在(1.13.0 之前)。此时请自行准备这些结构化类型(手写 `interface`)。
+
 ## 数据定义
 
 以下的数据定义及实现内容并非 Obsidian 本身的规格，而是 Hotkey Preset Assistant 这一模式自身的设计。只要能达成相同目的，可以根据各插件的实现自行调整。
@@ -116,6 +142,10 @@ interface CommandDef {
 	- 依赖上述静态定义：分组内列表表格的显示顺序即为上述静态定义本身的定义顺序。
 	- Universal Cursor Hotkeys 通过将 For everyone 标签页显示的分组与 macOS (Emacs) Style 标签页显示的分组区分开来，在不同画面上显示不同的 Hotkey Preset Assistant。
 - Universal Cursor Hotkeys 尚未将其统一，但理想情况下 `id`、`name` 应当与 `addCommand()` 的定义共用同一份定义。
+- `name` 是自己插件所拥有的命令的显示名称。显示时请直接使用 `CommandDef.name` 的值。
+	- 不需要通过注册表引用 (`app.commands.commands`) 进行动态获取。
+	- 动态获取会自动在命令名称前加上插件的显示名称，因此不会显示为 `Kill line`，而会显示为 `Universal Cursor Hotkeys: Kill line` 这样的形式。
+	- 只有在处理自己插件不拥有的其他命令名称时(例如下一节的 `DisplacedCommand.commandName`、Status 列中的冲突命令名称等)，才需要动态注册表查找。
 
 ### Displaced commands 数据
 
@@ -124,10 +154,10 @@ interface CommandDef {
 ```ts
 interface DisplacedCommand {
 	fullId: string;        // 被夺走快捷键一方的命令完整 ID(Command 列的链接目标)。格式与 CommandDef.fullId 相同，是 `app.commands.commands` 中实际注册的 ID(例如 'editor:table-row-before'，其他插件则为"该插件 ID:命令 ID")。由于被夺走的一方始终不属于自己插件，因此始终以这种完整形式保存
-	commandName: string;   // 同上，显示名称(显示在 Command 列中的名称)
+	commandName: string;   // 同上，显示名称(显示在 Command 列中的名称)。由于被夺走的一方不属于自己插件，按上一节的规则，需要通过动态注册表查找 (app.commands.commands) 获取
 	hotkey: Hotkey;        // 被夺走的快捷键(显示在 Hotkey 列中的值)
 	byCommandId: string;   // 夺走一方(自己插件)命令的本地 ID(CommandDef.id)
-	byCommandName: string; // 同上，显示名称(显示在 Displaced by 列中的名称)
+	byCommandName: string; // 同上，显示名称(显示在 Displaced by 列中的名称)。由于夺走的一方属于自己插件，按上一节的规则，直接使用对应的 CommandDef.name 即可(无需动态获取)
 }
 ```
 

@@ -59,6 +59,32 @@ const app = this.app as unknown as ObsidianInternals;
 | `setting.open()` | Opens the settings screen. |
 | `setting.openTabById('hotkeys')` | (Call after opening the settings screen) Opens the Hotkeys tab and returns that tab's instance (`HotkeySettingTab`). Returns `null` if the tab isn't initialized yet. |
 
+## How to integrate into the settings screen
+
+### 3 patterns for building a settings screen
+There are several patterns for building a plugin's settings screen in Obsidian. When integrating Hotkey Preset Assistant into a settings screen, check which pattern the target plugin currently uses and implement accordingly.
+
+1. **Directly overriding `display()`:** The long-standing, most common pattern. Renders directly into the `containerEl` inside `display()`.
+2. **Having your own custom declarative adapter:** `display()` itself is a thin wrapper, and the actual rendering interprets your own page/section definition array. `display()` is still called in this case, so hooking into `display()` usually works as-is.
+3. **Obsidian's declarative settings API (Obsidian 1.13+):** Recent versions of Obsidian provide a declarative rendering mechanism via `getSettingDefinitions()` and related methods. If the target plugin implements `getSettingDefinitions()` and it returns a non-empty array, **Obsidian's core never calls `display()`**. So rendering into `display()` via pattern 1 above won't show up on screen. Implement this case as described in the next section.
+
+If the target plugin doesn't have a settings screen yet, you'll need to implement the `PluginSettingTab` subclass itself using one of the patterns above.
+
+### Implementing via `getSettingDefinitions()`
+Before implementing Hotkey Preset Assistant, check whether the target plugin's `PluginSettingTab` subclass implements `getSettingDefinitions()` (a simple grep is enough). If it does, integrate by adding an element of the following shape to the array `getSettingDefinitions()` returns, instead of to `display()`.
+
+```ts
+{
+  name: "Hotkey Preset Assistant",
+  searchable: false,
+  render: (setting) => renderHotkeyPresetAssistant(setting.settingEl, plugin),
+}
+```
+
+- The `settingEl` on `render`'s argument (`setting`) is the actual DOM element to render into.
+- If this array's structure is built across multiple pages/sections (e.g. reusing a shared utility callback for every sub-page), integrating in the wrong place will render Hotkey Preset Assistant multiple times (once per page). Don't piggyback on an existing shared callback — add a dedicated entry in exactly one place.
+- Depending on which version of the `obsidian` npm package the target plugin pins, these type definitions may not exist (before 1.13.0). In that case, prepare these structural types yourself (as a hand-written `interface`).
+
 ## Data definitions
 
 The data definitions and implementation details that follow aren't part of Obsidian's own spec — they're the design of the Hotkey Preset Assistant pattern itself. Feel free to adapt them to your own plugin's implementation as long as you achieve the same goal.
@@ -116,6 +142,10 @@ interface CommandDef {
 	- Depends on the static definition above: the display order within a block's list table is this static definition's own order.
 	- Universal Cursor Hotkeys shows separate Hotkey Preset Assistants on separate screens by splitting which blocks appear on the "For everyone" tab vs. the "macOS (Emacs) Style" tab.
 - Universal Cursor Hotkeys hasn't unified this, but ideally `id`/`name` should share a single definition matching the `addCommand()` definitions.
+- `name` is the display name of a command your own plugin owns. When displaying it, use `CommandDef.name`'s value as-is.
+	- A dynamic lookup via a registry reference (`app.commands.commands`) isn't needed.
+	- Doing so automatically prepends the plugin's display name to the command's name, so instead of `Kill line` it would show up as `Universal Cursor Hotkeys: Kill line`.
+	- A dynamic registry lookup is only needed when handling another command your own plugin doesn't own (e.g. the next section's `DisplacedCommand.commandName`, or a conflicting command's name in the Status column).
 
 ### Displaced commands data
 
@@ -124,10 +154,10 @@ Keeps the Displaced commands list table's content in the following shape, persis
 ```ts
 interface DisplacedCommand {
 	fullId: string;        // The full ID of the command that lost its hotkey (the Command column's link target). Same shape as CommandDef.fullId — the actual ID registered in `app.commands.commands` (e.g. 'editor:table-row-before', or 'that plugin's ID:command ID' for another plugin). Since the command that lost its hotkey is never owned by your own plugin, it's always kept in this fully-qualified form
-	commandName: string;   // Same command's display name (shown in the Command column)
+	commandName: string;   // Same command's display name (shown in the Command column). Since the command that lost its hotkey isn't owned by your own plugin, get it via a dynamic registry lookup (app.commands.commands) per the previous section's rule
 	hotkey: Hotkey;        // The hotkey that was taken away (shown in the Hotkey column)
 	byCommandId: string;   // The local ID of the command that took it (your own plugin's CommandDef.id)
-	byCommandName: string; // Same command's display name (shown in the Displaced by column)
+	byCommandName: string; // Same command's display name (shown in the Displaced by column). Since the command that took the hotkey is owned by your own plugin, use its corresponding CommandDef.name as-is per the previous section's rule (no dynamic lookup needed)
 }
 ```
 
