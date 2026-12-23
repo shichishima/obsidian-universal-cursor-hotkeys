@@ -241,9 +241,10 @@ containerEl.empty();
 containerEl.scrollTop = scrollTop;
 ```
 
-- Toggling a heading's collapsed/expanded state (a command block heading, the Individual column's heading, the Displaced commands block heading)
 - The **Apply recommended** / **Set** / **Override** / **Restore** buttons
 - When navigating away to a different screen, such as switching tabs, it's fine to reset the scroll position to 0.
+
+Toggling a heading's collapsed/expanded state (a command block heading, the Individual column's heading, the Displaced commands block heading) is implemented using the approach in the next section instead, so it doesn't need a full re-render or scroll preservation here.
 
 ### Avoiding layout breakage when toggling visibility
 Use these 2 different mechanisms as appropriate for showing/hiding content via a heading click (toggling open/closed).

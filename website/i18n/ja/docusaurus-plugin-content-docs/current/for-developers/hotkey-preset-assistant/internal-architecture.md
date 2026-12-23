@@ -240,9 +240,10 @@ containerEl.empty();
 containerEl.scrollTop = scrollTop;
 ```
 
-- 見出しの開閉切り替え (コマンドブロック見出し、Individual 欄の見出し、Displaced commands ブロック見出し)
 - **Apply recommended** / **Set** / **Override** / **Restore** ボタン
 - タブ切り替えなど別画面に移動する場合は、スクロール位置を 0 にリセットして構いません。
+
+見出しの開閉切り替え (コマンドブロック見出し、Individual 欄の見出し、Displaced commands ブロック見出し) は次節の方法で実装するため、ここでのフル再描画・スクロール保存は不要です。
 
 ### 開閉表示切り替え時のレイアウト崩れ対応
 見出しクリックでの表示 / 非表示の切り替え (開閉切り替え) は次の 2 種類を使い分けてください。

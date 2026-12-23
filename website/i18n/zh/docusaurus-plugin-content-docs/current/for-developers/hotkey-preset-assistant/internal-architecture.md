@@ -240,9 +240,10 @@ containerEl.empty();
 containerEl.scrollTop = scrollTop;
 ```
 
-- 标题的展开 / 收起切换(命令分组标题、Individual 列的标题、Displaced commands 分组标题)
 - **Apply recommended** / **Set** / **Override** / **Restore** 按钮
 - 如果是切换标签页等跳转到其他画面的情况，可以将滚动位置重置为 0。
+
+标题的展开 / 收起切换(命令分组标题、Individual 列的标题、Displaced commands 分组标题)采用下一节的方式实现，因此不需要在此处进行整体重新渲染或保存滚动位置。
 
 ### 应对展开 / 收起切换时的布局错乱
 点击标题进行的显示 / 隐藏切换(展开收起切换)，请区分使用以下 2 种方式。
