@@ -59,6 +59,33 @@ const app = this.app as unknown as ObsidianInternals;
 | `setting.open()` | Opens the settings screen. |
 | `setting.openTabById('hotkeys')` | (Call after opening the settings screen) Opens the Hotkeys tab and returns that tab's instance (`HotkeySettingTab`). Returns `null` if the tab isn't initialized yet. |
 
+## How to integrate into the settings screen \{#settings-screen-integration}
+
+### 4 patterns for building a settings screen
+There are several patterns for building a plugin's settings screen in Obsidian. When integrating Hotkey Preset Assistant into a settings screen, check which pattern the target plugin currently uses and implement accordingly.
+
+1. **Directly overriding `display()`:** A common, [legacy pattern](https://docs.obsidian.md/plugins/ui/settings#Legacy%20imperative%20display()%20approach). Renders directly into the `containerEl` inside `display()`.
+2. **Having your own custom declarative adapter:** `display()` itself is a thin wrapper, and the actual rendering interprets your own page/section definition array. `display()` is still called in this case, so hooking into `display()` usually works as-is.
+3. **Obsidian's declarative settings API (Obsidian 1.13+):** Recent versions of Obsidian provide a declarative rendering mechanism via `getSettingDefinitions()` and related methods. If the target plugin implements `getSettingDefinitions()` and it returns a non-empty array, **Obsidian's core never calls `display()`**. So rendering into `display()` via pattern 1 above won't show up on screen. Implement this case as described in the next section.
+4. **Combining the declarative settings API with a `display()` override:** This is the pattern Obsidian's own migration guide presents as [Path B: dual support](https://docs.obsidian.md/plugins/guides/migrate-declarative-settings#Path+B%3A+dual+support). Which one actually runs may be switched automatically by Obsidian's own version check, or by a setting of the plugin's own that lets the user switch. Either way, you need to wire the rendering into both code paths.
+
+If the target plugin doesn't have a settings screen yet, you'll need to implement the `PluginSettingTab` subclass itself using one of the patterns above.
+
+### Implementing via `getSettingDefinitions()`
+Before implementing Hotkey Preset Assistant, check whether the target plugin's `PluginSettingTab` subclass implements `getSettingDefinitions()` (a simple grep is enough). If it does, integrate by adding an element of the following shape to the array `getSettingDefinitions()` returns, instead of to `display()`.
+
+```ts
+{
+  name: "Hotkey Preset Assistant",
+  searchable: false,
+  render: (setting) => renderHotkeyPresetAssistant(setting.settingEl, plugin),
+}
+```
+
+- The `settingEl` on `render`'s argument (`setting`) is the actual DOM element to render into.
+- If this array's structure is built across multiple pages/sections (e.g. reusing a shared utility callback for every sub-page), integrating in the wrong place will render Hotkey Preset Assistant multiple times (once per page). Don't piggyback on an existing shared callback — add a dedicated entry in exactly one place.
+- Depending on which version of the `obsidian` npm package the target plugin pins, these type definitions may not exist (before 1.13.0). In that case, prepare these structural types yourself (as a hand-written `interface`).
+
 ## Data definitions
 
 The data definitions and implementation details that follow aren't part of Obsidian's own spec — they're the design of the Hotkey Preset Assistant pattern itself. Feel free to adapt them to your own plugin's implementation as long as you achieve the same goal.
@@ -116,6 +143,10 @@ interface CommandDef {
 	- Depends on the static definition above: the display order within a block's list table is this static definition's own order.
 	- Universal Cursor Hotkeys shows separate Hotkey Preset Assistants on separate screens by splitting which blocks appear on the "For everyone" tab vs. the "macOS (Emacs) Style" tab.
 - Universal Cursor Hotkeys hasn't unified this, but ideally `id`/`name` should share a single definition matching the `addCommand()` definitions.
+- `name` is the display name of a command your own plugin owns. When displaying it, use `CommandDef.name`'s value as-is.
+	- A dynamic lookup via a registry reference (`app.commands.commands`) isn't needed.
+	- Doing so automatically prepends the plugin's display name to the command's name, so instead of `Kill line` it would show up as `Universal Cursor Hotkeys: Kill line`.
+	- A dynamic registry lookup is only needed when handling another command your own plugin doesn't own (e.g. the next section's `DisplacedCommand.commandName`, or a conflicting command's name in the Status column).
 
 ### Displaced commands data
 
@@ -124,10 +155,10 @@ Keeps the Displaced commands list table's content in the following shape, persis
 ```ts
 interface DisplacedCommand {
 	fullId: string;        // The full ID of the command that lost its hotkey (the Command column's link target). Same shape as CommandDef.fullId — the actual ID registered in `app.commands.commands` (e.g. 'editor:table-row-before', or 'that plugin's ID:command ID' for another plugin). Since the command that lost its hotkey is never owned by your own plugin, it's always kept in this fully-qualified form
-	commandName: string;   // Same command's display name (shown in the Command column)
+	commandName: string;   // Same command's display name (shown in the Command column). Since the command that lost its hotkey isn't owned by your own plugin, get it via a dynamic registry lookup (app.commands.commands) per the previous section's rule
 	hotkey: Hotkey;        // The hotkey that was taken away (shown in the Hotkey column)
 	byCommandId: string;   // The local ID of the command that took it (your own plugin's CommandDef.id)
-	byCommandName: string; // Same command's display name (shown in the Displaced by column)
+	byCommandName: string; // Same command's display name (shown in the Displaced by column). Since the command that took the hotkey is owned by your own plugin, use its corresponding CommandDef.name as-is per the previous section's rule (no dynamic lookup needed)
 }
 ```
 
@@ -184,7 +215,7 @@ Hotkey conflict status is fetched and reflected in the display in real time, eve
 3. For each key currently assigned to this command (fetched via an `effectiveHotkeys(commandId)` helper — just filters `bakedIds`/`bakedHotkeys` by the target command ID, the opposite-direction lookup from step 2's reverse Map; not limited to the recommended key, and includes all of them if there are multiple), look it up in this Map by its hotkeyId. Treat it as a "real conflict" only after excluding this command's own ID and commands that aren't actually registered right now (not present in `app.commands.commands` — e.g. leftovers from a disabled plugin)
 4. (Only when there's exactly one conflicting command) To decide 🔵Used vs 🟡Used, count that other command's **total number of assigned hotkeys**. Separately from step 2's reverse Map, look up the array of assigned hotkeys corresponding to the other command's ID from `bakedIds`/`bakedHotkeys`, and check its length. If it's 1 (just the recommended key currently in conflict), it's 🟡Used; if 2 or more (it has other hotkeys too), it's 🔵Used
 
-### Status / Action decision logic
+### Status / Action decision logic \{#status-action-decision-logic}
 Using the above conflict-detection results, decide the command list table's Status column and the Individual column's button (= action) in the following order. `action` is used as-is both by the Set/Override implementation (described later) and by the **Apply recommended** button's bulk-apply target decision (`done`/`none` are excluded, only `set`/`override` are targets).
 
 1. When no recommended hotkey is defined (`recommended === null`):
@@ -210,9 +241,10 @@ containerEl.empty();
 containerEl.scrollTop = scrollTop;
 ```
 
-- Toggling a heading's collapsed/expanded state (a command block heading, the Individual column's heading, the Displaced commands block heading)
 - The **Apply recommended** / **Set** / **Override** / **Restore** buttons
 - When navigating away to a different screen, such as switching tabs, it's fine to reset the scroll position to 0.
+
+Toggling a heading's collapsed/expanded state (a command block heading, the Individual column's heading, the Displaced commands block heading) is implemented using the approach in the next section instead, so it doesn't need a full re-render or scroll preservation here.
 
 ### Avoiding layout breakage when toggling visibility
 Use these 2 different mechanisms as appropriate for showing/hiding content via a heading click (toggling open/closed).
@@ -248,7 +280,7 @@ For the Recommended Hotkey/Current Hotkey key chips, the Displaced commands' Hot
 
 ## Actions
 
-### Applying a hotkey (Set / Override)
+### Applying a hotkey (Set / Override) \{#applying-a-hotkey}
 The button shown differs between **Set** and **Override**, but what happens when clicked is the same in both cases, as follows. (For **Set**, there are no conflicting commands, so steps 1 and 2 are effectively skipped, and you go straight to step 3 onward.)
 1. For each conflicting command, remove just that key via `setHotkeys` (leave any other keys it has alone)
 2. For each conflicting command, if removing that key leaves it with zero hotkeys, record what was removed as "Displaced" in your own plugin's settings (`data.json`). Don't add it if the same record already exists.

@@ -77,10 +77,10 @@ Shows each command's hotkey-assignment / conflict status.
 | ✅Set | This command's recommended hotkey is assigned, and it has no conflict | Open → |
 | 🟢Custom | This command has a non-recommended hotkey assigned, and it has no conflict<br/>(same if this command has no recommended hotkey defined) | Open → |
 | 🔵Available | This command has no hotkey assigned, and its recommended hotkey isn't used by any other command | Set |
-| 🔵Used(command name) | This command has no hotkey assigned; its recommended hotkey is assigned to another command, and that other command has multiple hotkeys assigned<br/>The Status column's "command name" shows that other command's name | Override |
-| 🟡Used(command name) | This command has no hotkey assigned; its recommended hotkey is assigned to another command, and that other command has only this one recommended hotkey assigned<br/>The Status column's "command name" shows that other command's name | Override |
-| 🔴Conflict(command name) | Conflict (pattern 1)<br/>Regardless of whether this command has a recommended hotkey defined, this command has a hotkey (or hotkeys) assigned that is simultaneously assigned to another command too<br/>The Status column's "command name" lists that other command's name(s) | Open → |
-| 🔴Conflict(command name) | Conflict (pattern 2)<br/>This command has no hotkey assigned, and its recommended hotkey is assigned to multiple other commands<br/>The Status column's "command name" lists those other commands' names | Override |
+| 🔵Used: command name | This command has no hotkey assigned; its recommended hotkey is assigned to another command, and that other command has multiple hotkeys assigned<br/>The Status column's "command name" shows that other command's name | Override |
+| 🟡Used: command name | This command has no hotkey assigned; its recommended hotkey is assigned to another command, and that other command has only this one recommended hotkey assigned<br/>The Status column's "command name" shows that other command's name | Override |
+| 🔴Conflict: command name | Conflict (pattern 1)<br/>Regardless of whether this command has a recommended hotkey defined, this command has a hotkey (or hotkeys) assigned that is simultaneously assigned to another command too<br/>The Status column's "command name" lists that other command's name(s), comma-separated if more than one | Open → |
+| 🔴Conflict: command name | Conflict (pattern 2)<br/>This command has no hotkey assigned, and its recommended hotkey is assigned to multiple other commands<br/>The Status column's "command name" lists those other commands' names, comma-separated | Override |
 | — | Shows "—" when there's no recommended hotkey and no hotkey is assigned to the command | Open → |
 
 The "command name" part of 🔵Used / 🟡Used / 🔴Conflict links to Obsidian's standard Hotkeys settings screen, filtered by that command name.

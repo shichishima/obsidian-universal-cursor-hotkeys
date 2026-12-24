@@ -59,6 +59,33 @@ const app = this.app as unknown as ObsidianInternals;
 | `setting.open()` | 打开设置页面。 |
 | `setting.openTabById('hotkeys')` | (在打开设置页面之后执行)打开 Hotkeys 标签页，并返回该标签页的实例(`HotkeySettingTab`)。如果该标签页尚未初始化，则返回 `null`。 |
 
+## 如何集成到设置页面 \{#settings-screen-integration}
+
+### 构建设置页面的 4 种模式
+在 Obsidian 中，构建插件设置页面的方式存在若干种模式。将 Hotkey Preset Assistant 集成到设置页面时，请先确认目标插件当前采用的是哪种模式，并按该模式实现。
+
+1. **直接重写 `display()` 的方式：** 常见的[传统方式](https://docs.obsidian.md/plugins/ui/settings#Legacy%20imperative%20display()%20approach)。直接在 `display()` 内的 `containerEl` 中渲染。
+2. **拥有自定义声明式适配器的方式**：`display()` 本身只是一层薄封装，实际渲染逻辑是自行解析独立的页面 / 分区定义数组。这种情况下 `display()` 仍然会被调用，所以通常只需在 `display()` 中插入即可正常工作。
+3. **基于声明式设置 API 的方式 (Obsidian 1.13 及以上)**：较新版本的 Obsidian 提供了 `getSettingDefinitions()` 等声明式渲染机制。如果目标插件实现了 `getSettingDefinitions()`，并且该方法返回非空数组，**Obsidian 本体将不再调用 `display()`**。因此即使按方式 1 在 `display()` 中渲染，也不会反映到画面上。这种情况请按下一节的方式实现。
+4. **声明式设置 API 与 `display()` 重写并用的方式**：这是 Obsidian 官方迁移指南中提出的 [Path B: dual support](https://docs.obsidian.md/plugins/guides/migrate-declarative-settings#Path+B%3A+dual+support) 模式。既可能由 Obsidian 根据自身版本自动切换，也可能由插件自身的设置让用户切换。无论哪种情况，都需要将渲染逻辑同时接入两条代码路径。
+
+如果目标插件目前还没有设置页面，则需要用上述其中一种方式自行实现 `PluginSettingTab` 的子类。
+
+### 通过 `getSettingDefinitions()` 实现
+在实现 Hotkey Preset Assistant 之前，请先确认目标插件的 `PluginSettingTab` 子类是否实现了 `getSettingDefinitions()` (用 grep 检查即可)。如果已实现，则不要集成到 `display()`，而是向 `getSettingDefinitions()` 返回的数组中添加如下形式的元素。
+
+```ts
+{
+  name: "Hotkey Preset Assistant",
+  searchable: false,
+  render: (setting) => renderHotkeyPresetAssistant(setting.settingEl, plugin),
+}
+```
+
+- `render` 的参数(`setting`)中的 `settingEl` 就是实际的渲染目标 DOM 元素。
+- 如果该数组的结构是分成多个页面 / 分区分别调用的(例如各个子页面共用同一个工具性回调函数)，一旦集成位置选错，Hotkey Preset Assistant 就会被重复渲染(渲染次数等于页面数)。请不要搭载在现有的共用回调上，而是只在一处添加专用的条目。
+- 根据目标插件所固定的 `obsidian` npm 包版本不同，这些类型定义可能并不存在(1.13.0 之前)。此时请自行准备这些结构化类型(手写 `interface`)。
+
 ## 数据定义
 
 以下的数据定义及实现内容并非 Obsidian 本身的规格，而是 Hotkey Preset Assistant 这一模式自身的设计。只要能达成相同目的，可以根据各插件的实现自行调整。
@@ -116,6 +143,10 @@ interface CommandDef {
 	- 依赖上述静态定义：分组内列表表格的显示顺序即为上述静态定义本身的定义顺序。
 	- Universal Cursor Hotkeys 通过将 For everyone 标签页显示的分组与 macOS (Emacs) Style 标签页显示的分组区分开来，在不同画面上显示不同的 Hotkey Preset Assistant。
 - Universal Cursor Hotkeys 尚未将其统一，但理想情况下 `id`、`name` 应当与 `addCommand()` 的定义共用同一份定义。
+- `name` 是自己插件所拥有的命令的显示名称。显示时请直接使用 `CommandDef.name` 的值。
+	- 不需要通过注册表引用 (`app.commands.commands`) 进行动态获取。
+	- 动态获取会自动在命令名称前加上插件的显示名称，因此不会显示为 `Kill line`，而会显示为 `Universal Cursor Hotkeys: Kill line` 这样的形式。
+	- 只有在处理自己插件不拥有的其他命令名称时(例如下一节的 `DisplacedCommand.commandName`、Status 列中的冲突命令名称等)，才需要动态注册表查找。
 
 ### Displaced commands 数据
 
@@ -124,10 +155,10 @@ interface CommandDef {
 ```ts
 interface DisplacedCommand {
 	fullId: string;        // 被夺走快捷键一方的命令完整 ID(Command 列的链接目标)。格式与 CommandDef.fullId 相同，是 `app.commands.commands` 中实际注册的 ID(例如 'editor:table-row-before'，其他插件则为"该插件 ID:命令 ID")。由于被夺走的一方始终不属于自己插件，因此始终以这种完整形式保存
-	commandName: string;   // 同上，显示名称(显示在 Command 列中的名称)
+	commandName: string;   // 同上，显示名称(显示在 Command 列中的名称)。由于被夺走的一方不属于自己插件，按上一节的规则，需要通过动态注册表查找 (app.commands.commands) 获取
 	hotkey: Hotkey;        // 被夺走的快捷键(显示在 Hotkey 列中的值)
 	byCommandId: string;   // 夺走一方(自己插件)命令的本地 ID(CommandDef.id)
-	byCommandName: string; // 同上，显示名称(显示在 Displaced by 列中的名称)
+	byCommandName: string; // 同上，显示名称(显示在 Displaced by 列中的名称)。由于夺走的一方属于自己插件，按上一节的规则，直接使用对应的 CommandDef.name 即可(无需动态获取)
 }
 ```
 
@@ -183,7 +214,7 @@ Recommended Hotkey / Current Hotkey 的快捷键芯片、Displaced commands 的 
 3. 用这个 Map，以该命令当前分配的每一个按键(通过 `effectiveHotkeys(commandId)` 辅助函数获取。只是按目标命令 ID 筛选 `bakedIds`/`bakedHotkeys`，是步骤 2 反向 Map 的反方向查询。不限于推荐按键，如有多个则全部包含)各自的 hotkeyId 进行查找。排除自身的命令 ID，以及当前实际未注册的命令(不存在于 `app.commands.commands` 中，例如已禁用插件的残留)之后，才视为"真正的冲突"
 4. (仅当冲突对象恰好为 1 个时)为判断 🔵Used / 🟡Used，统计该对方命令**持有的快捷键总数**。与步骤 2 的反向 Map 分开，从 `bakedIds`/`bakedHotkeys` 中按对方命令 ID 取出其持有的快捷键数组，查看其长度。如果是 1 个(仅为当前正在冲突的推荐按键)则为 🟡Used，如果是 2 个以上(还持有其他快捷键)则为 🔵Used
 
-### Status / Action 的判定逻辑
+### Status / Action 的判定逻辑 \{#status-action-decision-logic}
 利用上述冲突检测的结果，按以下顺序决定命令列表表格的 Status 列以及 Individual 列的按钮(= action)。`action` 会原样用于 Set/Override 的实现(后述)，以及 Apply recommended 按钮批量应用对象的判断(`done`/`none` 不作为对象，只有 `set`/`override` 才是对象)。
 
 1. 未定义推荐快捷键(`recommended === null`)时：
@@ -209,9 +240,10 @@ containerEl.empty();
 containerEl.scrollTop = scrollTop;
 ```
 
-- 标题的展开 / 收起切换(命令分组标题、Individual 列的标题、Displaced commands 分组标题)
 - **Apply recommended** / **Set** / **Override** / **Restore** 按钮
 - 如果是切换标签页等跳转到其他画面的情况，可以将滚动位置重置为 0。
+
+标题的展开 / 收起切换(命令分组标题、Individual 列的标题、Displaced commands 分组标题)采用下一节的方式实现，因此不需要在此处进行整体重新渲染或保存滚动位置。
 
 ### 应对展开 / 收起切换时的布局错乱
 点击标题进行的显示 / 隐藏切换(展开收起切换)，请区分使用以下 2 种方式。
@@ -247,7 +279,7 @@ Recommended Hotkey / Current Hotkey 的快捷键芯片、Displaced commands 的 
 
 ## 操作相关
 
-### 应用快捷键(Set / Override)
+### 应用快捷键(Set / Override) \{#applying-a-hotkey}
 显示的按钮在 **Set** 与 **Override** 之间不同，但点击后的处理共通如下。(不过 **Set** 的情况下不存在冲突命令，因此实际上会跳过 1、2 步，直接执行 3 以后的步骤)
 1. 针对每个发生冲突的命令，仅通过 `setHotkeys` 移除该按键(该命令持有的其他按键保持不变)
 2. 针对每个发生冲突的命令，如果移除该按键后其快捷键变为 0 个，则将被移除的信息作为"Displaced"记录到自己插件自身的设置(`data.json`)中。如果已存在相同记录则不再添加。

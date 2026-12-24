@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 5
 title: Hotkey Preset Assistant — Real-world example
 sidebar_label: 实例示例
 description: 对应 Universal Cursor Hotkeys 实际设置页面的命令定义文件与 CSS 实例
