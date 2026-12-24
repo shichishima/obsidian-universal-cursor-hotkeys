@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 5
 title: Hotkey Preset Assistant — Real-world example
 sidebar_label: 実例サンプル
 description: Universal Cursor Hotkeysにおけるコマンド定義ファイルとCSSの実例

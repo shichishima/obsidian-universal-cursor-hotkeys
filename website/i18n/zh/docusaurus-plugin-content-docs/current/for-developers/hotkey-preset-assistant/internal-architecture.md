@@ -59,7 +59,7 @@ const app = this.app as unknown as ObsidianInternals;
 | `setting.open()` | 打开设置页面。 |
 | `setting.openTabById('hotkeys')` | (在打开设置页面之后执行)打开 Hotkeys 标签页，并返回该标签页的实例(`HotkeySettingTab`)。如果该标签页尚未初始化，则返回 `null`。 |
 
-## 如何集成到设置页面
+## 如何集成到设置页面 \{#settings-screen-integration}
 
 ### 构建设置页面的 4 种模式
 在 Obsidian 中，构建插件设置页面的方式存在若干种模式。将 Hotkey Preset Assistant 集成到设置页面时，请先确认目标插件当前采用的是哪种模式，并按该模式实现。
@@ -214,7 +214,7 @@ Recommended Hotkey / Current Hotkey 的快捷键芯片、Displaced commands 的 
 3. 用这个 Map，以该命令当前分配的每一个按键(通过 `effectiveHotkeys(commandId)` 辅助函数获取。只是按目标命令 ID 筛选 `bakedIds`/`bakedHotkeys`，是步骤 2 反向 Map 的反方向查询。不限于推荐按键，如有多个则全部包含)各自的 hotkeyId 进行查找。排除自身的命令 ID，以及当前实际未注册的命令(不存在于 `app.commands.commands` 中，例如已禁用插件的残留)之后，才视为"真正的冲突"
 4. (仅当冲突对象恰好为 1 个时)为判断 🔵Used / 🟡Used，统计该对方命令**持有的快捷键总数**。与步骤 2 的反向 Map 分开，从 `bakedIds`/`bakedHotkeys` 中按对方命令 ID 取出其持有的快捷键数组，查看其长度。如果是 1 个(仅为当前正在冲突的推荐按键)则为 🟡Used，如果是 2 个以上(还持有其他快捷键)则为 🔵Used
 
-### Status / Action 的判定逻辑
+### Status / Action 的判定逻辑 \{#status-action-decision-logic}
 利用上述冲突检测的结果，按以下顺序决定命令列表表格的 Status 列以及 Individual 列的按钮(= action)。`action` 会原样用于 Set/Override 的实现(后述)，以及 Apply recommended 按钮批量应用对象的判断(`done`/`none` 不作为对象，只有 `set`/`override` 才是对象)。
 
 1. 未定义推荐快捷键(`recommended === null`)时：
@@ -279,7 +279,7 @@ Recommended Hotkey / Current Hotkey 的快捷键芯片、Displaced commands 的 
 
 ## 操作相关
 
-### 应用快捷键(Set / Override)
+### 应用快捷键(Set / Override) \{#applying-a-hotkey}
 显示的按钮在 **Set** 与 **Override** 之间不同，但点击后的处理共通如下。(不过 **Set** 的情况下不存在冲突命令，因此实际上会跳过 1、2 步，直接执行 3 以后的步骤)
 1. 针对每个发生冲突的命令，仅通过 `setHotkeys` 移除该按键(该命令持有的其他按键保持不变)
 2. 针对每个发生冲突的命令，如果移除该按键后其快捷键变为 0 个，则将被移除的信息作为"Displaced"记录到自己插件自身的设置(`data.json`)中。如果已存在相同记录则不再添加。

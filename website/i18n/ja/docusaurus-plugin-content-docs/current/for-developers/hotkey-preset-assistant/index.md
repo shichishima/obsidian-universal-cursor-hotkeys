@@ -43,11 +43,12 @@ Universal Cursor Hotkeys の設定画面で提供している「Hotkey Preset As
 - Displaced commands の情報は Obsidian 本体の hotkeys.json ではなく、ホストプラグイン自身の data.json に保存する前提です
 
 ## ドキュメント構成
-SDD (Spec-Driven Development) の仕様 3 点セットに対応する構成になっています。
+SDD (Spec-Driven Development) の仕様3点セットに、検証ページ (VERIFY) を加えた構成になっています。
 
 - **WHAT: [設定画面仕様](/for-developers/hotkey-preset-assistant/user-facing-spec)** — 画面にどんな要素を表示し、どう振る舞うべきか
 - **HOW: [内部アーキテクチャ](/for-developers/hotkey-preset-assistant/internal-architecture)** — API・データ構造と衝突検知・Apply / Restore の内部実装
 - **TASKS: [実装手順](/for-developers/hotkey-preset-assistant/implementation-steps)** — 実装のステップ一覧
+- **VERIFY: [検証](/for-developers/hotkey-preset-assistant/verification)** — 実装が仕様通りに動作していることを確認するためのセルフチェック項目と受け入れシナリオ
 - (参考) **[実例サンプル](/for-developers/hotkey-preset-assistant/uch-example)** — Universal Cursor Hotkeys の実際の設定画面に対応する定義ファイルと CSS
 - (参考) **[変更履歴](/for-developers/hotkey-preset-assistant/changelog)**
 

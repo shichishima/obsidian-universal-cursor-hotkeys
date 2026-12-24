@@ -59,7 +59,7 @@ const app = this.app as unknown as ObsidianInternals;
 | `setting.open()` | Opens the settings screen. |
 | `setting.openTabById('hotkeys')` | (Call after opening the settings screen) Opens the Hotkeys tab and returns that tab's instance (`HotkeySettingTab`). Returns `null` if the tab isn't initialized yet. |
 
-## How to integrate into the settings screen
+## How to integrate into the settings screen \{#settings-screen-integration}
 
 ### 4 patterns for building a settings screen
 There are several patterns for building a plugin's settings screen in Obsidian. When integrating Hotkey Preset Assistant into a settings screen, check which pattern the target plugin currently uses and implement accordingly.
@@ -215,7 +215,7 @@ Hotkey conflict status is fetched and reflected in the display in real time, eve
 3. For each key currently assigned to this command (fetched via an `effectiveHotkeys(commandId)` helper — just filters `bakedIds`/`bakedHotkeys` by the target command ID, the opposite-direction lookup from step 2's reverse Map; not limited to the recommended key, and includes all of them if there are multiple), look it up in this Map by its hotkeyId. Treat it as a "real conflict" only after excluding this command's own ID and commands that aren't actually registered right now (not present in `app.commands.commands` — e.g. leftovers from a disabled plugin)
 4. (Only when there's exactly one conflicting command) To decide 🔵Used vs 🟡Used, count that other command's **total number of assigned hotkeys**. Separately from step 2's reverse Map, look up the array of assigned hotkeys corresponding to the other command's ID from `bakedIds`/`bakedHotkeys`, and check its length. If it's 1 (just the recommended key currently in conflict), it's 🟡Used; if 2 or more (it has other hotkeys too), it's 🔵Used
 
-### Status / Action decision logic
+### Status / Action decision logic \{#status-action-decision-logic}
 Using the above conflict-detection results, decide the command list table's Status column and the Individual column's button (= action) in the following order. `action` is used as-is both by the Set/Override implementation (described later) and by the **Apply recommended** button's bulk-apply target decision (`done`/`none` are excluded, only `set`/`override` are targets).
 
 1. When no recommended hotkey is defined (`recommended === null`):
@@ -280,7 +280,7 @@ For the Recommended Hotkey/Current Hotkey key chips, the Displaced commands' Hot
 
 ## Actions
 
-### Applying a hotkey (Set / Override)
+### Applying a hotkey (Set / Override) \{#applying-a-hotkey}
 The button shown differs between **Set** and **Override**, but what happens when clicked is the same in both cases, as follows. (For **Set**, there are no conflicting commands, so steps 1 and 2 are effectively skipped, and you go straight to step 3 onward.)
 1. For each conflicting command, remove just that key via `setHotkeys` (leave any other keys it has alone)
 2. For each conflicting command, if removing that key leaves it with zero hotkeys, record what was removed as "Displaced" in your own plugin's settings (`data.json`). Don't add it if the same record already exists.

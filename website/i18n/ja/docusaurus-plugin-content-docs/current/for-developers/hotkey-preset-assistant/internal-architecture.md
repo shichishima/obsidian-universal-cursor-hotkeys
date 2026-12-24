@@ -59,7 +59,7 @@ const app = this.app as unknown as ObsidianInternals;
 | `setting.open()`                 | 設定画面を開きます。                                                                                         |
 | `setting.openTabById('hotkeys')` | (設定画面を開いた後に実行することで) Hotkeys タブを開き、そのタブのインスタンス (`HotkeySettingTab`) を返します。タブが未初期化の場合は `null` を返します。 |
 
-## 設定画面への組み込み方法
+## 設定画面への組み込み方法 \{#settings-screen-integration}
 
 ### 設定画面の構築方法 4 パターン
 Obsidian においてプラグイン設定画面を構築する方式にはいくつかのパターンがあります。設定画面に Hotkey Preset Assistant を組み込む際には対象プラグインの現状のパターンを確認し、それを踏襲して実装してください。
@@ -214,7 +214,7 @@ Recommended Hotkey / Current Hotkey のキーチップ、Displaced commands の 
 3. このコマンドに現在割り当てられているキーそれぞれ(`effectiveHotkeys(commandId)` ヘルパーで取得。`bakedIds`/`bakedHotkeys` を対象コマンドIDで絞り込むだけで、手順2の逆引きMapとは逆方向の参照。推奨キーに限らない。複数あればすべて)の hotkeyId でこの Map を検索。自分自身のコマンド ID と、今は実際に登録されていないコマンド (`app.commands.commands`に存在しないもの＝無効化されたプラグインの残骸等) を除外してから「本当の衝突」として扱う
 4. (競合相手がちょうど1件のときのみ) 🔵Used / 🟡Used の判定のため、その相手コマンドの**保有ホットキー総数**を数える。手順 2 の逆引き Map とは別に、`bakedIds`/`bakedHotkeys`から相手のコマンド ID に対応する保有ホットキー配列を引き、その長さを見る。1 件 (今まさに競合している推奨キーだけ) なら 🟡Used、2 件以上 (他にもホットキーを持っている) なら🔵Used とする
 
-### Status / Action の判定ロジック
+### Status / Action の判定ロジック \{#status-action-decision-logic}
 上記の衝突検知の結果を使って、コマンド一覧テーブルの Status 欄と Individual 欄のボタン (= action) を次の順序で決定します。action は Set/Override の実装 (後述) や、Apply recommended ボタンの一括適用対象の判定にそのまま使います (done/none は対象外、set/override のみが対象)。
 
 1. 推奨ホットキーが定義されていない (`recommended === null`) 場合:
@@ -279,7 +279,7 @@ Recommended Hotkey/Current Hotkeyのキーチップ、Displaced commandsのHotke
 
 ## アクション関連
 
-### ホットキー適用 (Set / Override)
+### ホットキー適用 (Set / Override) \{#applying-a-hotkey}
 表示するボタンは **Set** と **Override** で異なるが、押した際のアクションは共通して以下のとおりとする。(ただし **Set** の場合は衝突コマンドがないので、実質 1. と 2. はスキップし 3. 以降を実施することになります)
 1. 衝突しているそれぞれのコマンドについて、そのキーだけを`setHotkeys`で取り除く (他に持っているキーはそのまま残す)
 2. 衝突しているそれぞれのコマンドについてそのキーを取り除いた結果そのコマンドのホットキーが 0 件になった場合は、取り除いた情報を「Displaced」として自分のプラグイン自身の設定 (`data.json`) に記録します。同じ記録が既にあれば追加しません。

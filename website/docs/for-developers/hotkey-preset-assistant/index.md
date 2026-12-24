@@ -43,10 +43,11 @@ It does the following:
 - Displaced commands' information is assumed to be saved in the host plugin's own `data.json`, not Obsidian's own `hotkeys.json`
 
 ## Document structure
-Structured to match the SDD (Spec-Driven Development) three-document spec set.
+Structured around the standard SDD (Spec-Driven Development) three-document spec set, plus a fourth page: verification.
 
 - **WHAT: [User-facing spec](/for-developers/hotkey-preset-assistant/user-facing-spec)** — what elements the screen shows, and how they should behave
 - **HOW: [Internal architecture](/for-developers/hotkey-preset-assistant/internal-architecture)** — API and data structures, and the internal implementation of conflict detection, Apply, and Restore
 - **TASKS: [Implementation steps](/for-developers/hotkey-preset-assistant/implementation-steps)** — a list of implementation steps
+- **VERIFY: [Verification](/for-developers/hotkey-preset-assistant/verification)** — a self-check checklist and acceptance scenarios for confirming the implementation matches the spec
 - (reference) **[Real-world example](/for-developers/hotkey-preset-assistant/uch-example)** — the definition file and CSS behind Universal Cursor Hotkeys' own actual settings screen
 - (reference) **[Changelog](/for-developers/hotkey-preset-assistant/changelog)**

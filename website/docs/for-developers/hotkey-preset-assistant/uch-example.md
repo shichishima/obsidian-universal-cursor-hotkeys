@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 5
 title: Hotkey Preset Assistant — Real-world example
 sidebar_label: Real-world example
 description: A real example of the command definition file and CSS corresponding to Universal Cursor Hotkeys' own settings screen
