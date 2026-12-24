@@ -27,8 +27,8 @@ There are gaps that can be caught just by cross-checking the literal strings in 
 	- The separator is a colon (`: `), not parentheses (`🟡Used(command name)`). When there's more than one command name (e.g. the pattern-2 branch of 🔴Conflict), list them comma-separated: `🔴Conflict: command name A, command name B`.
 
 **Displaced commands list table**
-- Column headers: `Command` / `Assign` / `Hotkey` / `Displaced by` / `Restore`
-	- This includes the button columns' header text too. A real gap that's happened: the button's own label is correct, but the matching column header's text was left unset.
+- Column headers: `Command` / `Hotkey` / `Displaced by` are required.
+- The `Assign` / `Restore` column headers may be left blank, since each row already shows a button with that exact label (`Assign` button, `Restore` button) directly below — Universal Cursor Hotkeys' own implementation does the same. What matters is that the button itself is labeled `Assign`/`Restore`; an empty header cell there is not by itself a bug.
 - Empty-state text: `No displaced commands.`
 
 Checking, one by one, whether `text` is actually set for every element you create — each `<th>` for a column header, each `<button>`, etc. — is the reliable way to be sure.

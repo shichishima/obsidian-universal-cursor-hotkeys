@@ -27,8 +27,8 @@ mode: for-developers/hotkey-preset-assistant
 	- 分隔符是冒号(`: `)，不是括号(`🟡Used(命令名称)`)。命令名称有多个时(例如 🔴Conflict 的模式 2)用逗号分隔列出：`🔴Conflict: 命令名称A, 命令名称B`。
 
 **Displaced commands 列表表格**
-- 列标题：`Command` / `Assign` / `Hotkey` / `Displaced by` / `Restore`
-	- 按钮列的标题文字也属于确认对象。实际发生过这样的遗漏：按钮自身的标签是正确的，但对应列标题一侧却忘记设置 text。
+- 列标题：`Command` / `Hotkey` / `Displaced by` 是必需的
+- `Assign` / `Restore` 的列标题可以留空，因为每一行紧挨着就会显示同样文字的按钮(`Assign` 按钮、`Restore` 按钮)——Universal Cursor Hotkeys 自身的实现也是这样。需要确认的是按钮本身的标签是否为 `Assign`/`Restore`，列标题单元格为空字符串本身并不是 bug。
 - 空状态文字：`No displaced commands.`
 
 逐一确认每个创建元素的行(如列标题用的 `<th>`、按钮用的 `<button>` 等)是否真的设置了 text，是最可靠的做法。

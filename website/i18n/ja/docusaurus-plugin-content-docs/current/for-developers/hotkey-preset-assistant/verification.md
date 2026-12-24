@@ -27,8 +27,8 @@ mode: for-developers/hotkey-preset-assistant
 	- 区切り方はコロン (`: `) です。丸括弧 (`🟡Used(コマンド名)`) ではありません。コマンド名が複数ある場合 (`🔴Conflict` のパターン 2 など) はカンマ区切りで列記します (`🔴Conflict: コマンド名A, コマンド名B`)。
 
 **Displaced commands 一覧テーブル**
-- 列見出し: `Command` / `Assign` / `Hotkey` / `Displaced by` / `Restore`
-	- ボタン列の見出しテキストも対象です。ボタン自体のラベルは正しいのに、同名の列見出し側だけ text を設定し忘れる、という抜けが実際に起きています
+- 列見出し: `Command` / `Hotkey` / `Displaced by` は必須です
+- `Assign` / `Restore` の列見出しは、直下の各行に同じ文言のボタン (`Assign` ボタン・`Restore` ボタン) が表示されるため、見出し側のテキストは空欄で構いません (Universal Cursor Hotkeys 自身の実装もこの形です)。確認すべきなのは「ボタン自体のラベルが `Assign`/`Restore` になっているか」であり、見出しセルが空文字であること自体は不具合ではありません
 - 空状態の文言: `No displaced commands.`
 
 列見出し用の `<th>` やボタン用の `<button>` など、要素を作る行ごとに本当に text が設定されているかを一つずつ確認するのが確実です。
