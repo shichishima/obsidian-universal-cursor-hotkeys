@@ -10,6 +10,7 @@ mode: for-developers/hotkey-preset-assistant
 
 ## 2026-12-26
 - Noted that the Static spec-to-code audit checklist is non-exhaustive, and added a note to also check Internal architecture for other requirements or behaviors it describes. ([Relevant section](/for-developers/hotkey-preset-assistant/verification#2-static-spec-to-code-audit))
+- Added a note that the verification step shouldn't be accepted on the implementer's (the implementing agent's) own self-report alone. ([Relevant section](/for-developers/hotkey-preset-assistant#how-to-use-this-documentation))
 
 ## 2026-12-24
 - Added a new "Verification" page. The confirmation checklist that used to live in step 11 of the implementation steps page has moved there.
