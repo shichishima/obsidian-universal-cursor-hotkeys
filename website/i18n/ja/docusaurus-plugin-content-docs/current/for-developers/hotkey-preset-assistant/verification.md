@@ -45,6 +45,9 @@ mode: for-developers/hotkey-preset-assistant
 - [ ] **再描画が実際に画面へ反映される経路か**: Set / Override / Apply recommended / Restore クリック後の再描画を、ホスト側の設定タブの `display()` や `update()` 呼び出しに委ねていないか。対象プラグインの設定画面の構築方式 (内部アーキテクチャの [「設定画面への組み込み方法」](/for-developers/hotkey-preset-assistant/internal-architecture#settings-screen-integration) 参照) によっては、ホスト側がその呼び出しを行わない限り画面がその場で更新されない組み方になり得ます。自分のコンテナ要素への参照を保持し、自分自身で再描画する実装の方が安全です
 - [ ] **既存スタイルとの整合**: UI は Obsidian 標準の `Setting` コンポーネントを使い、外部 npm 依存を追加せず、対象プラグイン既存の設定永続化パターンに沿っているか
 
+上記は実際に見落としが発生したパターンを含む具体例ですが、網羅的なリストではありません。[内部アーキテクチャ](/for-developers/hotkey-preset-assistant/internal-architecture) のページを最初から最後まで読み直し、上記の項目でカバーされていない要求事項や挙動があれば同じ厳密さでコードと突き合わせて監査し、最終報告で該当するファイル名・行番号を明示してください。
+(例えば OS 依存のキーチップ表示規則、Navigation セクションのクリック遷移挙動、見出しの開閉トグルの仕組み、Displaced レコードのクリーンアップ規則、Set / Override / Restore における「置換ではなく追加する」というルールなどが想定されますが、もちろんこれで全てではありません)
+
 ## 3. Status / Action の表示確認
 
 内部アーキテクチャの [判定ロジック](/for-developers/hotkey-preset-assistant/internal-architecture#status-action-decision-logic) が、与えられた状態に対して正しい Status・Individual ボタンを計算できているかを確認します。これは表示のみの確認で、実際にボタンをクリックする必要はありません。

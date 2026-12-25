@@ -45,6 +45,9 @@ mode: for-developers/hotkey-preset-assistant
 - [ ] **重新渲染是否真正反映到画面**: Set / Override / Apply recommended / Restore 点击后的重新渲染，是否依赖宿主插件自己的设置标签页调用 `display()` 或 `update()`？根据目标插件设置页面的构建方式(参见[内部架构](/for-developers/hotkey-preset-assistant/internal-architecture#settings-screen-integration)中"如何集成到设置页面")，如果宿主不主动调用该方法，画面可能无法就地更新。更安全的做法是自己持有容器元素的引用，由自己负责重新渲染
 - [ ] **与现有样式的一致性**: UI 是否使用 Obsidian 标准的 `Setting` 组件，没有添加外部 npm 依赖，并且遵循目标插件现有的设置持久化模式？
 
+以上是包含真实发生过的遗漏模式在内的具体示例，但并非完整列表。请从头到尾重新阅读[内部架构](/for-developers/hotkey-preset-assistant/internal-architecture)，如果其中描述的某个需求或行为尚未被上述任何一项覆盖，也请以同样的严谨程度与代码核对，并在最终报告中注明对应的文件名与行号。
+(例如：依赖操作系统的按键芯片渲染规则、Navigation 一节中的点击跳转行为、标题展开/折叠切换机制、Displaced 记录的清理规则，或 Set / Override / Restore 中"是追加而非替换"的规则——当然这也并非全部。)
+
 ## 3. Status / Action 显示确认
 
 确认[内部架构](/for-developers/hotkey-preset-assistant/internal-architecture#status-action-decision-logic)的判定逻辑，是否能针对给定状态正确计算出 Status 与 Individual 按钮。这只是显示层面的确认，不需要实际点击按钮。

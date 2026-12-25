@@ -8,6 +8,9 @@ mode: for-developers/hotkey-preset-assistant
 
 # Hotkey Preset Assistant — 変更履歴
 
+## 2026-12-26
+- 「仕様とコードの静的監査」のチェックリストが非網羅的であることを明記し、内部アーキテクチャページにある他の要求事項や挙動も確認するよう追記しました。([該当箇所](/for-developers/hotkey-preset-assistant/verification#2-仕様とコードの静的監査))
+
 ## 2026-12-24
 - 新しく「検証」ページを追加しました。これに伴い、実装手順ページのステップ 11 にあった確認項目はこのページに移動しました。
 - 対象プラグインが Obsidian 1.13 で導入された「宣言的設定 API」を利用している場合の実装方法を追記しました。([該当箇所](/for-developers/hotkey-preset-assistant/internal-architecture#settings-screen-integration))

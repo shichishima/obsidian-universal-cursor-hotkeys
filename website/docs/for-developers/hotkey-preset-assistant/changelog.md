@@ -8,6 +8,9 @@ mode: for-developers/hotkey-preset-assistant
 
 # Hotkey Preset Assistant — Changelog
 
+## 2026-12-26
+- Noted that the Static spec-to-code audit checklist is non-exhaustive, and added a note to also check Internal architecture for other requirements or behaviors it describes. ([Relevant section](/for-developers/hotkey-preset-assistant/verification#2-static-spec-to-code-audit))
+
 ## 2026-12-24
 - Added a new "Verification" page. The confirmation checklist that used to live in step 11 of the implementation steps page has moved there.
 - Added how to implement this when the target plugin uses the declarative settings API introduced in Obsidian 1.13. ([Relevant section](/for-developers/hotkey-preset-assistant/internal-architecture#settings-screen-integration))

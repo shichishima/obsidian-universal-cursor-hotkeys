@@ -8,6 +8,9 @@ mode: for-developers/hotkey-preset-assistant
 
 # Hotkey Preset Assistant — 更新日志
 
+## 2026-12-26
+- 注明了「规格与代码的静态审查」清单并非完整列表，并补充说明还需检查内部架构页面中描述的其他需求或行为。([相关章节](/for-developers/hotkey-preset-assistant/verification#2-规格与代码的静态审查))
+
 ## 2026-12-24
 - 新增了「验证」页面。原本位于实现步骤页面第 11 步中的确认项目已移动到该页面。
 - 新增了当目标插件使用 Obsidian 1.13 引入的「声明式设置 API」时的实现方法说明。([相关章节](/for-developers/hotkey-preset-assistant/internal-architecture#settings-screen-integration))
