@@ -49,11 +49,13 @@ mode: macos-emacs-style
 - **(Windows) Obsidian's keyboard shortcuts aren't detected as conflicts:** the recommended hotkey assignment (the **Apply recommended** or **Set** button) overrides Obsidian's keyboard shortcuts `Ctrl` + `A` (Select all) and `Ctrl` + `Y` (Redo).
   - Obsidian hotkeys can detect duplicates among themselves, but because these are Obsidian's keyboard shortcuts, not hotkey assignments, they can't be listed under Displaced commands, and the **Restore** button can't bring them back either.
   - Assign the bundled Select all and Redo commands to a different key and use those instead, or, if you use them infrequently, run them from the Command Palette.
-- **Hotkeys don't work in some places outside the note editor:**
-  - In plugin-provided views such as Excalidraw, `Ctrl` + `P`/`N`/`B`/`F`/`A`/`E` don't work while typing inside a text object.
 - **Page down/Page up conflict with paste:** assigning `Ctrl` + `V` (Windows) or `command` + `V` (macOS) to Page down or Page up, as an Emacs-style hotkey, breaks `Ctrl` + `V`/`command` + `V` paste outside the markdown editor (e.g., in Excalidraw).
   - Within the markdown editor, the Yank command can substitute for paste in many cases, but Yank isn't available in those other views. Use the mouse's "right-click → Paste" instead.
   - Likewise, multi-cell cut/copy/paste can't be substituted for either, so it's recommended to keep the OS's standard cut/copy/paste shortcuts free.
+- **Assigning a hotkey to certain specific keys can break keyboard operation in Bases tables:** this is a limitation of Obsidian itself, not limited to this plugin's own commands.
+  - Assigning a command to `Tab`/`Shift` + `Tab`/`Shift` + `Space`/`Shift` + ←↓↑→ breaks those keys in Bases tables.
+  - Key Upgrades assignments (↑/↓/`Home`/`End`/`Page Up`/`Page Down`) are unaffected — this plugin implements a workaround for this Obsidian-side constraint for those keys.
+  - Assigning Set-mark to `Ctrl` + `Space` is also unaffected. However, assigning any other command to `Ctrl` + `Space` breaks column selection via `Ctrl` + `Space` in Bases tables.
 
 ## Other
 

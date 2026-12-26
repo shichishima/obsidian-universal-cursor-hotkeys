@@ -14,6 +14,12 @@ mode: for-developers/hotkey-preset-assistant
 
 实际上，在一次完全不参考实现者自己编写的代码或测试的独立第三方视角 E2E 检查中，曾发现这样的真实案例：尽管构建、Lint、实现者自己编写的单元测试全部通过，点击 Set / Override 按钮后画面却不会就地更新(需要关闭并重新打开设置标签页才会反映)。请不要仅凭"测试通过了""构建通过了"就报告完成。
 
+此外，也不要仅凭实现者(实现 Agent)自己的申报就判定验证步骤本身已经完成。自己审查自己编写的代码，曾反复出现漏掉独立审计才能发现的真实 bug 的情况。
+- 如果实现者是你(人类)，请先暂时忘记实现时的思路，以**毫无成见的眼光**验证以下内容。
+- 如果实现者是 AI Agent，请用不带实现上下文的子 Agent 来执行以下验证步骤。
+- 如果实现者是 AI Agent，但无法使用子 Agent，也不能因此省略验证步骤本身。请先由实现者自己暂时忘记实现时的思路，以毫无成见的眼光自我验证以下内容，然后再另行请人类验证。
+- [首页](/for-developers/hotkey-preset-assistant) 中也有同样的提醒。
+
 实现完成后，在报告之前请完成以下 1〜5 全部项目。
 
 ## 1. UI 文案自我检查
@@ -44,6 +50,9 @@ mode: for-developers/hotkey-preset-assistant
 - [ ] **Restore 的幂等性**: Restore 是否只恢复被剥夺的快捷键，完全不触碰其他任何用户设置？
 - [ ] **重新渲染是否真正反映到画面**: Set / Override / Apply recommended / Restore 点击后的重新渲染，是否依赖宿主插件自己的设置标签页调用 `display()` 或 `update()`？根据目标插件设置页面的构建方式(参见[内部架构](/for-developers/hotkey-preset-assistant/internal-architecture#settings-screen-integration)中"如何集成到设置页面")，如果宿主不主动调用该方法，画面可能无法就地更新。更安全的做法是自己持有容器元素的引用，由自己负责重新渲染
 - [ ] **与现有样式的一致性**: UI 是否使用 Obsidian 标准的 `Setting` 组件，没有添加外部 npm 依赖，并且遵循目标插件现有的设置持久化模式？
+
+以上是包含真实发生过的遗漏模式在内的具体示例，但并非完整列表。请从头到尾重新阅读[内部架构](/for-developers/hotkey-preset-assistant/internal-architecture)，如果其中描述的某个需求或行为尚未被上述任何一项覆盖，也请以同样的严谨程度与代码核对，并在最终报告中注明对应的文件名与行号。
+(例如：依赖操作系统的按键芯片渲染规则、Navigation 一节中的点击跳转行为、标题展开/折叠切换机制、Displaced 记录的清理规则，或 Set / Override / Restore 中"是追加而非替换"的规则——当然这也并非全部。)
 
 ## 3. Status / Action 显示确认
 
@@ -152,3 +161,5 @@ Status / Action 判定逻辑的分支很多，但实际伴随状态变更的只�
 - 点击 Set 或 Override 后，**不关闭设置标签页**，确认 Status 列与按钮的显示立即发生变化(如果需要关闭后重新打开才能反映，说明重新渲染的实现有问题)
 - 从持有其他快捷键的对象处通过 Override 只剥夺一个按键时，确认该对象**不会**出现在 Displaced commands 中(如果出现了，说明 Displaced 的记录条件有误)
 - Override 后点击 Restore，确认被剥夺的按键准确地还原到原来的命令
+
+如果目标插件的设置页面将 Hotkey Preset Assistant 显示为(需要点击其他项目才能跳转到的)独立页面，请在检查清单的开头注明跳转到该页面的操作步骤。

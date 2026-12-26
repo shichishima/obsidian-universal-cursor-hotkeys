@@ -10,6 +10,7 @@ mode: for-developers/hotkey-preset-assistant
 
 ## 使用する非公開 API
 Hotkey Preset Assistant では、npm `obsidian` パッケージの型定義ファイル ([`obsidian.d.ts`](https://github.com/obsidianmd/obsidian-api/blob/master/obsidian.d.ts)) に型定義がない以下の非公開 API を自前で interface 宣言したうえで利用します。
+
 Obsidian のバージョンアップにより内部挙動が変わる可能性がある点はご留意ください。
 
 ```ts
@@ -125,6 +126,7 @@ hotkey-preset-assistant:
 ### ブロックの定義
 
 前節の YAML ファイルに基づき、Hotkey Preset Assistant 対象のコマンドすべてを 1 つのフラットな配列として静的に定義します。
+
 ```ts
 interface CommandDef {
 	block: string;                // ブロック識別子。同じ値の定義が1つの表にまとまる
@@ -202,7 +204,13 @@ Recommended Hotkey / Current Hotkey のキーチップ、Displaced commands の 
 | 例              | `⌘⇧ K`                                 | `Ctrl+Shift+K`                         |
 
 - キーの表記は一部 OS で異なります。例えば矢印キーなどは OS 共通で記号表示ですが、Backspace / Delete は macOS では記号 (`⌫` / `⌦`)、Windows / Linux では単語のまま表示します。
-- 保存形式自体はこの出し分けの影響を受けません — hotkeys.json と自分で定義する `recommended` の値については、`Mod` は OS 非依存の文字列のまま保持されます。一方で baked data (`hotkeyManager.bake()` が生成する `bakedHotkeys` — 衝突検知が実際に読み取るデータ) は事情が異なります。実機で確認したところ、baked される時点で Obsidian が `Mod` を具体的なプラットフォーム依存のキー (macOS では `Meta`、Windows/Linux では `Ctrl`) に解決してしまいます。そのため衝突検知のキー比較 (`hotkeyId`) では、自分の `recommended` 側に含まれる文字通りの `Mod` を、baked data と比較する前に同じプラットフォーム依存のキーへ解決する必要があります (`Platform.isMacOS` などを使用)。`Mod` を文字列のまま baked data と比較すると、`Mod` が関わるケースで一致や衝突を検出できずに見逃してしまいます。
+- 文字列 `Mod` として保存されているデータとの比較の際にはプラットフォーム解決 (`Meta` または `Ctrl` への変換) を行なってから比較してください。
+	- `Mod` を文字列 `Mod` のまま保持する：hotkeys.json、および自分で定義する `recommended`
+	- `Mod` をプラットフォーム依存のキー文字列に置き換えている： `hotkeyManager.bake()` が生成する `bakedHotkeys`
+	- プラットフォーム解決が必要な場面： 衝突検知のキー比較、ホットキー設定画面へのキー絞り込みナビゲーション (後述)、Displaced commands への記録など
+	- 例えば、衝突検知のキー比較の際に `recommended` と `bakedHotkeys` を直接比較することはできません。`Platform.isMacOS` などを使用して `bakedHotkeys` 中の `Mod` を`Meta` や `Ctrl` に変換してから比較してください。
+	- これを怠ると `Mod` が関わるケースで一致や衝突を検出できずに見逃してしまいます。
+	- 衝突検知の箇所だけ解決して他の箇所で解決を忘れる、という実装ミスが複数回確認されています。
 - キーチップの実装には `<kbd>` や `<span>` など非アンカー要素を使い、クリック可能にする場合は要素に直接クリックハンドラを付けてください。
 	- `<a>` 要素を使うと、ブラウザ / Obsidian 標準のリンク下線・リンク色がそのまま表示されてしまいます。
 	- [スタイル定義 (CSS)](/for-developers/hotkey-preset-assistant/uch-example#css) の `.uch-kbd`/`.uch-kbd-link` はこの前提で書かれており、下線・色のリセットを含んでいません。
@@ -240,8 +248,9 @@ containerEl.empty();
 containerEl.scrollTop = scrollTop;
 ```
 
-- **Apply recommended** / **Set** / **Override** / **Restore** ボタン
+- **Apply recommended** / **Set** / **Override** / **Restore** ボタン押下時にはスクロール位置を保持したまま再描画する。
 - タブ切り替えなど別画面に移動する場合は、スクロール位置を 0 にリセットして構いません。
+- Hotkey Preset Assistant が設定画面の一部分ではなく独立した 1 つのページ全体を占める構成 (例えば宣言的設定 API で `type: "page"` の専用エントリとして登録されている場合) でも、このスクロール位置維持は同様に必要です。「他に兄弟コンテンツが無いから大丈夫」という判断は誤りです。コマンド数が多かったりコマンドブロックが複数あればスクロールが発生する可能性があり、スクロール位置の維持を省略すると再描画のたびに先頭へジャンプします。
 
 見出しの開閉切り替え (コマンドブロック見出し、Individual 欄の見出し、Displaced commands ブロック見出し) は次節の方法で実装するため、ここでのフル再描画・スクロール保存は不要です。
 
@@ -250,6 +259,12 @@ containerEl.scrollTop = scrollTop;
 - ブロックや Displaced commands のテーブル全体のような「丸ごと表示 / 非表示を切り替えたい」箇所は `display: none` 系のクラス (例: `.uch-hidden`) を使ってください。
 - Individual 欄の各行ボタンのような「列幅は保ったまま中身だけ隠したい」箇所は `visibility: hidden` 系のクラス (例: `.uch-vis-hidden`) を使ってください。
 - Individual 欄に `display: none` を使うと、見出し行 (`<th>`) は残ったままデータ行 (`<td>`) だけがレイアウトから消えるため、見出しとデータの列数がずれてテーブルの列が崩れます。
+
+### Individual 欄の開閉状態、複数ブロックでの同期
+Individual 開閉状態は (前述の `data.json` 保存データの通り) 全ブロック共通で 1 つの真偽値です。画面上のすべてのブロックの見出しと列内容が同時に開閉するようにしてください。
+- 1 つの画面に複数のコマンドブロックを同時に表示している場合は、見出しをクリックしたブロックの列の表示 / 非表示を切り替える (上記のクラス切り替え) だけでなく、画面内の他のブロックの見出し自体の表示 (▶ / ▼ の矢印) も更新してください。
+- クリックされたブロックの見出しだけを書き換えて他のブロックの更新を忘れると、列の表示/非表示自体は (共有の真偽値を参照しているため) 正しく切り替わるにもかかわらず、見出しの矢印表示だけが更新されない不具合になります。機能そのものは壊れていないように見えるため見落とされやすい点に注意してください。
+- クリックハンドラの中でその場の要素だけを更新するのではなく、`document.querySelectorAll` などで画面上の全ブロックの見出し要素を毎回取得し直し、同じ新しい値に揃えて更新するのが確実です。
 
 ## ナビゲーション関連
 
@@ -271,7 +286,8 @@ Recommended Hotkey/Current Hotkeyのキーチップ、Displaced commandsのHotke
 2. タブの DOM が構築されるのを待つため、`window.setTimeout(..., 0)` で1ティック遅延させる
 	- 手順 1 の直後に手順 3 以降を同期的に呼ぶと、タブの DOM がまだ構築されておらず失敗します
 3. `{ modifiers, key }` 形式のフィルタを渡す。
-	- `modifiers` は配列である必要があります。Current Hotkey のキーチップなど baked data (`bakedHotkeys`) 由来の値は `modifiers` が文字列なので、渡す前に配列へ変換してください (前述の型の違いと同じ注意点です)。
+	- `modifiers` は配列である必要があります。Current Hotkey のキーチップなど baked data (`bakedHotkeys`) 由来の値は `modifiers` が文字列なので、渡す前に配列へ変換してください。前述の型の違いと同じ注意点です。
+	- 渡す値が Recommended Hotkey のキーチップなどの `CommandDef.recommended` 由来で、文字列 `Mod` を含みうる場合は、フィルタに渡す前に前述のプラットフォーム依存のキーへの変換を行ってください。変換し忘れると `Mod` を含む推奨キーのキーチップをクリックしてもフィルタが一致せず、絞り込みが効きません。
 	- このフィルタ API は Obsidian のバージョンで名前が異なる非公開 API です。`HotkeySettingTab` interface で両メソッドとも optional 宣言している通り、Obsidian のバージョン番号を見て分岐するのではなく、メソッドの存在チェック (feature detection) で呼び分けてください:
 		- `tab.setActiveHotkeyFilter` が存在すればそれを呼ぶ (Obsidian 1.13+)
 		- なければ `tab.setHotkeyFilter` を呼ぶ (Obsidian 1.12)
@@ -283,13 +299,26 @@ Recommended Hotkey/Current Hotkeyのキーチップ、Displaced commandsのHotke
 表示するボタンは **Set** と **Override** で異なるが、押した際のアクションは共通して以下のとおりとする。(ただし **Set** の場合は衝突コマンドがないので、実質 1. と 2. はスキップし 3. 以降を実施することになります)
 1. 衝突しているそれぞれのコマンドについて、そのキーだけを`setHotkeys`で取り除く (他に持っているキーはそのまま残す)
 2. 衝突しているそれぞれのコマンドについてそのキーを取り除いた結果そのコマンドのホットキーが 0 件になった場合は、取り除いた情報を「Displaced」として自分のプラグイン自身の設定 (`data.json`) に記録します。同じ記録が既にあれば追加しません。
+	- ここで記録する `hotkey` には、その衝突コマンドが実際に保持していた (baked data由来の) ホットキーを使ってください。自分の `CommandDef.recommended` の値をそのまま使うと、`recommended` が `Mod` 文字列を含む場合に、プラットフォーム解決前の値が Displaced commands テーブルや後続のナビゲーションにそのまま出てしまいます。
 3. 自分のコマンドの完全 ID (`CommandDef.fullId` が指定されていればそれを、なければ `${PLUGIN_ID}:${CommandDef.id}`) を使い、その既存のキー配列に推奨キーを追記する (既存のキーは消さない、置き換えではなく追加)
-4. `hm.save()` → `hm.bake()` → 自分の`saveSettings()` → 画面再描画
+4. `hm.bake()` して更新を反映
+5. `hm.save()` して更新を永続化 (`hotkeys.json` 書き込み)
+6. `saveSettings()` して自プラグインの情報を永続化 (`data.json` 書き込み)
+7. 画面再描画
+
+### 一括適用 (Apply recommended)
+ブロックごとの **Apply recommended** ボタンは、上記のホットキー適用の手順をそのブロック内の複数コマンドへまとめて実行するものです。
+1. 対象はそのブロックに属するコマンドのうち、Status / Action の判定ロジックで action が `set` または `override` のものだけです。(`done` / `none` の行は対象外)
+2. 対象の各コマンドについて、上記「ホットキー適用 (Set / Override)」の手順 1〜4 を順に実行します
+3. 一回の一括適用処理の中で複数のコマンドが同じ衝突相手を共有している場合に注意してください。
+	- 手順 5.〜7. の「`hm.save()` → `saveSettings()` → 画面再描画」を最後に 1回だけ行う最適化をした場合、各コマンドの衝突検知 (`effectiveHotkeys` など) が最新の状態を見ているか確認してください。先に処理したコマンドによる変更が `hm.bake()` により反映された状態を見る必要があります。
+	- 例えば処理のつど `bake()` を呼ばない場合、後続の処理で古いキャッシュを参照することになり、先に処理したコマンドが衝突相手から奪ったキーを存在しないものとして扱ってしまい、衝突相手のホットキーを誤って破損させたり (奪われていないキーを再度追加してしまうなど)、Displaced への記録を取りこぼしたりします。
+4. 全対象コマンドの処理が終わったら、`hm.save()` → `saveSettings()` → 画面再描画
 
 ### Restore
 1. `byCommandId` から自分の完全 ID (`${PLUGIN_ID}:${byCommandId}`) を組み立て、そのコマンドのキー配列から該当のキー (`hotkey`) だけを取り除く (他に持っているキーはそのまま残す)
-2. `fullId` (すでに完全形) のコマンドの既存のキー配列に、そのキーを追記する (置き換えではなく追加)
+2. `fullId` (すでに完全形) のコマンドの既存のキー配列にそのキーを追記する (置き換えではなく追加)
 3. この Displaced 記録を配列から取り除く
-4. `hm.save()` → `hm.bake()` → 自分の `saveSettings()` → 画面再描画
+4. `hm.bake()` → `hm.save()` → `saveSettings()` → 画面再描画
 
 

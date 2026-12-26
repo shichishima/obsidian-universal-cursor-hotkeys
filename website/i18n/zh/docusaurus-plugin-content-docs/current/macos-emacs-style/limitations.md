@@ -49,11 +49,13 @@ mode: macos-emacs-style
 - **（Windows）Obsidian 自身的快捷键不会被检测到冲突、也无法避让：**分配推荐快捷键（点击 **Apply recommended** 按钮或 **Set** 按钮）会覆盖 Obsidian 自身的快捷键 `Ctrl` + `A`（全选）和 `Ctrl` + `Y`（重做）。
   - 如果是 Obsidian 的热键（Hotkey），可以检测到重复，但这些是 Obsidian 自身的快捷键，并非（作为热键的）分配，因此无法被列入 Displaced commands，也无法通过 **Restore** 按钮恢复。
   - 请将内置的 Select all 命令和 Redo 命令分配到其他按键使用，或者如果使用频率较低，也可以从命令面板中执行。
-- **快捷键在笔记编辑器以外的一些地方不起作用：**
-  - 在 Excalidraw 等插件提供的笔记视图中，输入文本对象内容时，`Ctrl` + `P`/`N`/`B`/`F`/`A`/`E` 不起作用。
 - **Page down / Page up 与粘贴的冲突：**如果将 Emacs 风格的快捷键 `Ctrl` + `V`（Windows）或 `command` + `V`（macOS）分配给 Page down 或 Page up，会导致在笔记正文编辑器以外的地方（例如 Excalidraw）无法使用 `Ctrl` + `V` / `command` + `V` 进行粘贴。
   - 在笔记正文编辑器中，很多情况下可以用 Yank 命令替代粘贴，但在那些视图中无法使用 Yank 命令，请改用鼠标"右键 → 粘贴"操作代替。
   - 同样，多单元格的剪切、复制、粘贴功能也无法被替代，因此建议让系统标准的剪切、复制、粘贴快捷键保持空闲，不要分配给其他功能。
+- **为某些特定按键分配快捷键后，可能导致 Bases 表格中的键盘操作失效：** 这是 Obsidian 自身的限制，并不仅限于本插件的命令。
+  - 为 `Tab` / `Shift` + `Tab` / `Shift` + `Space` / `Shift` + ←↓↑→ 分配命令后，这些按键在 Bases 表格中将无法使用。
+  - 通过按键升级（Key Upgrades）分配的按键（↑/↓/`Home`/`End`/`Page Up`/`Page Down`）不受影响——针对这些按键，本插件已实现规避 Obsidian 自身限制的方案。
+  - 为 `Ctrl` + `Space` 分配 Set-mark 也不受影响。但如果为 `Ctrl` + `Space` 分配了其他命令，Bases 表格中通过 `Ctrl` + `Space` 进行的列选择将无法使用。
 
 ## 其他
 
