@@ -202,7 +202,13 @@ Recommended Hotkey / Current Hotkey 的快捷键芯片、Displaced commands 的 
 | 示例 | `⌘⇧ K` | `Ctrl+Shift+K` |
 
 - 按键的表示方式在部分操作系统上有所不同。例如方向键在各操作系统上统一以符号显示，但 Backspace / Delete 在 macOS 上显示为符号(`⌫` / `⌦`)，在 Windows / Linux 上则仍显示为单词。
-- 保存格式本身不受这种区分显示的影响——对于 hotkeys.json 以及你自己定义的 `recommended` 值来说，`Mod` 会保持为与操作系统无关的字符串。但 baked data(`hotkeyManager.bake()` 生成的 `bakedHotkeys`——冲突检测实际读取的数据)情况不同：经实机确认，Obsidian 在 bake 时会把 `Mod` 解析为具体的平台按键（macOS 上是 `Meta`，Windows/Linux 上是 `Ctrl`）。因此冲突检测的按键比较（`hotkeyId`）必须先把自己 `recommended` 值里字面量的 `Mod` 解析为同样的平台按键（例如通过 `Platform.isMacOS`），再与 baked data 比较——如果直接以字符串形式比较 `Mod`，在涉及 `Mod` 的情况下会悄无声息地检测不到匹配或冲突。
+- 与保存为字面字符串 `Mod` 的数据进行比较时，请先做平台解析(转换为 `Meta` 或 `Ctrl`)再比较。
+	- `Mod` 仍保持为字面字符串 `Mod`：hotkeys.json，以及你自己定义的 `recommended`
+	- `Mod` 已被替换为平台相关的按键字符串：`hotkeyManager.bake()` 生成的 `bakedHotkeys`
+	- 需要进行平台解析的场景：冲突检测的按键比较、跳转到快捷键设置页面时的按键筛选导航(后述)、记录到 Displaced commands 等
+	- 例如，在冲突检测的按键比较中，不能直接比较 `recommended` 与 `bakedHotkeys`。请使用 `Platform.isMacOS` 等方法，将 `bakedHotkeys` 中的 `Mod` 转换为 `Meta` 或 `Ctrl` 后再比较。
+	- 如果疏漏这一步，在涉及 `Mod` 的情况下会检测不到匹配或冲突。
+	- 已多次发现只在冲突检测处做了解析、却在其他地方遗漏解析的实现失误。
 - 快捷键芯片的实现请使用 `<kbd>` 或 `<span>` 等非锚点元素，如需可点击，请直接在该元素上添加点击处理程序。
 	- 如果使用 `<a>` 元素，浏览器 / Obsidian 标准的链接下划线、链接颜色会原样显示出来。
 	- [样式定义 (CSS)](/for-developers/hotkey-preset-assistant/uch-example#css) 中的 `.uch-kbd`/`.uch-kbd-link` 正是基于这一前提编写的，并不包含下划线、颜色的重置。
@@ -242,6 +248,7 @@ containerEl.scrollTop = scrollTop;
 
 - **Apply recommended** / **Set** / **Override** / **Restore** 按钮
 - 如果是切换标签页等跳转到其他画面的情况，可以将滚动位置重置为 0。
+- 即使 Hotkey Preset Assistant 并非设置页面的一部分，而是独占一个单独的页面(例如通过声明式设置 API 注册为专属的 `type: "page"` 条目)，同样需要保持这种滚动位置的维持。"因为没有其他同级内容所以不需要"这种判断是错误的——只要命令数量较多或命令分组较多，页面本身仍可能产生滚动，省略滚动位置的维持会导致每次重新渲染都跳回顶部。
 
 标题的展开 / 收起切换(命令分组标题、Individual 列的标题、Displaced commands 分组标题)采用下一节的方式实现，因此不需要在此处进行整体重新渲染或保存滚动位置。
 
@@ -250,6 +257,12 @@ containerEl.scrollTop = scrollTop;
 - 对于希望"整体切换显示 / 隐藏"的地方，如整个分组或整个 Displaced commands 表格，请使用基于 `display: none` 的类(例如 `.uch-hidden`)。
 - 对于希望"保持列宽、仅隐藏内容"的地方，如 Individual 列各行的按钮，请使用基于 `visibility: hidden` 的类(例如 `.uch-vis-hidden`)。
 - 如果在 Individual 列使用 `display: none`，标题行(`<th>`)会保留，而数据行(`<td>`)会从布局中消失，导致标题与数据的列数错位，表格列发生错乱。
+
+### Individual 列展开/收起状态在多个分组间的同步
+Individual 展开/收起状态(如前述 `data.json` 保存数据所示)是所有分组共用的一个布尔值。请确保画面上所有分组的标题与列内容同时展开/收起。
+- 如果一个画面中同时显示多个命令分组，点击某个分组的标题时，不仅要切换该分组自身列的显示/隐藏(上述的类切换)，还要更新画面上其他所有分组自身的标题显示(▶ / ▼ 箭头)。
+- 如果只改写被点击分组的标题、而忘记更新其他分组，会出现这样的问题：由于引用的是共用的布尔值，列的显示/隐藏本身能正确切换，但只有标题的箭头显示没有更新。由于功能本身看起来并未损坏，这一点很容易被忽略。
+- 比起只在点击处理函数中更新当前元素，更可靠的做法是每次都通过 `document.querySelectorAll` 等方式重新获取画面上所有分组的标题元素，统一更新为相同的新值。
 
 ## 导航相关
 
@@ -272,6 +285,7 @@ Recommended Hotkey / Current Hotkey 的快捷键芯片、Displaced commands 的 
 	- 如果在步骤 1 之后立即同步调用步骤 3 及以后，此时标签页 DOM 尚未构建完成会导致失败
 3. 传入 `{ modifiers, key }` 形式的筛选条件。
 	- `modifiers` 必须是数组。像 Current Hotkey 的快捷键芯片这类来自 baked data(`bakedHotkeys`)的值，其 `modifiers` 为字符串，传入前请先转换为数组(与前述类型差异需要注意的点相同)。
+	- 如果传入的值来自 `CommandDef.recommended`(例如 Recommended Hotkey 的快捷键芯片)，且可能包含字面字符串 `Mod`，请在传入筛选条件之前先按前述方法转换为平台相关的按键。如果忘记转换，点击包含 `Mod` 的推荐按键芯片时筛选条件将无法匹配，筛选也就不会生效。
 	- 这个筛选 API 在不同 Obsidian 版本中名称不同，属于私有 API。正如 `HotkeySettingTab` interface 中两个方法都声明为 optional 所示，请不要根据 Obsidian 版本号分支，而应通过检查方法是否存在(feature detection)来区分调用：
 		- 如果存在 `tab.setActiveHotkeyFilter` 则调用它(Obsidian 1.13+)
 		- 否则调用 `tab.setHotkeyFilter`(Obsidian 1.12)
@@ -283,11 +297,24 @@ Recommended Hotkey / Current Hotkey 的快捷键芯片、Displaced commands 的 
 显示的按钮在 **Set** 与 **Override** 之间不同，但点击后的处理共通如下。(不过 **Set** 的情况下不存在冲突命令，因此实际上会跳过 1、2 步，直接执行 3 以后的步骤)
 1. 针对每个发生冲突的命令，仅通过 `setHotkeys` 移除该按键(该命令持有的其他按键保持不变)
 2. 针对每个发生冲突的命令，如果移除该按键后其快捷键变为 0 个，则将被移除的信息作为"Displaced"记录到自己插件自身的设置(`data.json`)中。如果已存在相同记录则不再添加。
+	- 这里记录的 `hotkey` 应使用该冲突命令实际持有的(来自 baked data 的)快捷键。如果直接使用自己的 `CommandDef.recommended` 的值，当 `recommended` 包含字面字符串 `Mod` 时，解析前的值会原样泄漏到 Displaced commands 表格及后续的导航跳转中。
 3. 使用自己命令的完整 ID(如指定了 `CommandDef.fullId` 则使用它，否则使用 `${PLUGIN_ID}:${CommandDef.id}`)，将推荐按键追加到其现有的按键数组中(不删除现有按键，是追加而非替换)
-4. `hm.save()` → `hm.bake()` → 自己的 `saveSettings()` → 重新渲染画面
+4. 调用 `hm.bake()` 使更新生效
+5. 调用 `hm.save()` 使更新持久化(写入 hotkeys.json)
+6. 调用 `saveSettings()` 使自己插件的数据持久化(写入 data.json)
+7. 重新渲染画面
+
+### 批量应用(Apply recommended)
+各分组的 **Apply recommended** 按钮，会把上述应用快捷键的步骤，一次性地对该分组内的多个命令执行。
+1. 对象仅限于该分组内、经 Status / Action 判定逻辑算出 action 为 `set` 或 `override` 的命令(`done` / `none` 的行不作为对象)
+2. 针对每个目标命令，依次执行上述"应用快捷键(Set / Override)"的步骤 1〜4
+3. 请注意，在一次批量应用处理中，可能有多个命令共享同一个冲突对象。
+	- 如果将步骤 5〜7 的"`hm.save()` → `saveSettings()` → 重新渲染画面"优化为只在最后统一执行一次，请确认每个命令的冲突检测(`effectiveHotkeys` 等)是否看到的是最新状态。需要看到的是经 `hm.bake()` 反映了先前已处理命令所做变更后的状态。
+	- 例如，如果每处理一个命令却不调用 `bake()`，后续处理时就会读取旧的缓存，把先前已处理命令从冲突对象那里夺走的按键，当作对方仍然持有，从而可能错误地破坏冲突对象的快捷键(例如重新添加一个其实已被夺走的按键)，或漏记 Displaced。
+4. 所有目标命令处理完毕后，执行 `hm.save()` → `saveSettings()` → 重新渲染画面
 
 ### Restore
 1. 根据 `byCommandId` 组装出自己的完整 ID(`${PLUGIN_ID}:${byCommandId}`)，仅从该命令的按键数组中移除对应的按键(`hotkey`)(该命令持有的其他按键保持不变)
 2. 将该按键追加到 `fullId`(已是完整形式)对应命令的现有按键数组中(是追加而非替换)
 3. 从数组中移除这条 Displaced 记录
-4. `hm.save()` → `hm.bake()` → 自己的 `saveSettings()` → 重新渲染画面
+4. `hm.bake()` → `hm.save()` → `saveSettings()` → 重新渲染画面

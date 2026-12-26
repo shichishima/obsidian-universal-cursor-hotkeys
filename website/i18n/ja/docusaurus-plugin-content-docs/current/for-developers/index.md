@@ -9,4 +9,4 @@ description: Universal Cursor Hotkeysに関連した技術情報
 
 - [Hotkey Preset Assistant](/for-developers/hotkey-preset-assistant) — 複数コマンドの推奨ホットキーを安全に一括適用する仕組み
 
-AI エージェントに実装させる場合は、該当する機能のページの URL を与えてください。ページ冒頭で AI 向けの読み込み方法を案内しています。
+AI エージェントに実装させる場合は該当する機能のページの URL を与えてください。ページ冒頭で AI 向けの読み込み方法を案内しています。

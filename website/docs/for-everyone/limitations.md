@@ -11,6 +11,6 @@ mode: for-everyone
   - A few examples below — this isn't an exhaustive list.
     - Upgrading ↑/↓ disables ↑/↓ navigation between frontmatter properties.
     - Upgrading `Home`/`End` disables `Home`/`End` in the note title field.
-    - In Bases, upgrading ↑/↓ disables item navigation in list view, and upgrading `Page Up`/`Page Down` disables screen scrolling in both list view and card view.
+    - In Bases, upgrading ↑/↓/`Home`/`End` disables item navigation, and upgrading `Page Up`/`Page Down` disables screen scrolling.
     - In Excalidraw, upgrading ↑/↓ disables moving objects up/down and moving the cursor up/down while editing text. Upgrading `Home`/`End` disables `Home`/`End` while editing text, and upgrading `Page Up`/`Page Down` disables panning (scrolling) the canvas.
   - If this causes a problem, turn off Key Upgrades for the affected key.

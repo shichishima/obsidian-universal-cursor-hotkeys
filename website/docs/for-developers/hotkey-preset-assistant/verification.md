@@ -14,6 +14,12 @@ A successful build, or passing unit tests you (the implementer — possibly an A
 
 In an independent, third-party-style E2E check that referenced neither the implementer's own code nor its own tests, a real case was found where the build, lint, and the implementer's own unit tests all passed, yet clicking Set/Override didn't update the screen in place — the change only showed up after closing and reopening the settings tab. Don't report the implementation as complete just because "the tests pass" or "the build is clean."
 
+Also, don't consider the verification step itself complete just on the implementer's (the implementing agent's) own say-so. Self-review of code you wrote yourself has repeatedly missed real bugs that an independent audit catches.
+- If you (the implementer) are a human, set aside what you were thinking during implementation and verify the following with **fresh eyes**.
+- If the implementer is an AI agent, run the verification steps below in a sub-agent that has no implementation context.
+- If the implementer is an AI agent but running a sub-agent isn't possible, you still must not skip the verification step. First, have the implementer itself set aside what it was thinking during implementation and self-verify the following with fresh eyes, then also ask a human to verify.
+- [Top page](/for-developers/hotkey-preset-assistant) has the same note.
+
 Before reporting completion, do all of 1 through 5 below.
 
 ## 1. Checking UI text
@@ -155,3 +161,5 @@ In your final report, produce a concise manual checklist — tailored to the tar
 - Right after clicking Set or Override, **without closing the settings tab**, confirm the Status column and button text change in place (if it only updates after closing and reopening, the re-render is broken).
 - When Override takes a key from a conflicting command that also holds other keys, confirm that command does **not** show up in Displaced commands (if it does, the Displaced record condition is wrong).
 - After Override, click Restore and confirm the taken key is given back to the original command exactly.
+
+If the target plugin's settings screen shows Hotkey Preset Assistant as its own dedicated page (reached by clicking another item to navigate there), put the steps for navigating to that page at the top of the checklist.
