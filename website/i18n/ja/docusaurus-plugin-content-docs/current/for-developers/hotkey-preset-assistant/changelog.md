@@ -10,7 +10,12 @@ mode: for-developers/hotkey-preset-assistant
 
 ## 2026-12-29
 - Hotkey Preset Assistant
-	- 本ドキュメント（本文・図・スクリーンショットを含む）に CC BY 4.0 ライセンスを明記しました。([該当箇所](/for-developers/hotkey-preset-assistant#ライセンス))
+	- AI エージェント向けの読み込み手順に、このページ自身のファイル名が index.md であることを追記しました。([該当箇所](/for-developers/hotkey-preset-assistant#使い方))
+	- 本ドキュメント (本文・図・スクリーンショットを含む) に CC BY 4.0 ライセンスを明記しました。([該当箇所](/for-developers/hotkey-preset-assistant#ライセンス))
+- 内部アーキテクチャ
+	- `getSettingDefinitions()` による実装方式を補足。`settingEl` のレイアウトリセットと検索結果への表示について記載しました。([該当箇所](/for-developers/hotkey-preset-assistant/internal-architecture#getsettingdefinitions-implementation))
+- 検証
+	- 宣言的設定 API を使う場合に `settingEl` のレイアウトをリセットしたか確認するチェック項目を追加しました。([該当箇所](/for-developers/hotkey-preset-assistant/verification#2-仕様とコードの静的監査))
 
 ## 2026-12-26
 - Hotkey Preset Assistant

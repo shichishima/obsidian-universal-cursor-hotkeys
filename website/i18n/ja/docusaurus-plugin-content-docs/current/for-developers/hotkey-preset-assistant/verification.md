@@ -49,6 +49,7 @@ mode: for-developers/hotkey-preset-assistant
 - [ ] **Displaced の記録条件**: Override で衝突相手からキーを剥奪する際、「剥奪後にその相手のホットキーが 0 件になる場合のみ」Displaced として記録しているか (内部アーキテクチャの [「ホットキー適用 (Set / Override)」節の手順 2](/for-developers/hotkey-preset-assistant/internal-architecture#applying-a-hotkey) を参照)。相手が他のホットキーを保持したまま残る場合に、誤って記録していないか
 - [ ] **Restore の冪等性**: Restore は、剥奪されたホットキーのみを元に戻し、それ以外のユーザー設定には一切触れていないか
 - [ ] **再描画が実際に画面へ反映される経路か**: Set / Override / Apply recommended / Restore クリック後の再描画を、ホスト側の設定タブの `display()` や `update()` 呼び出しに委ねていないか。対象プラグインの設定画面の構築方式 (内部アーキテクチャの [「設定画面への組み込み方法」](/for-developers/hotkey-preset-assistant/internal-architecture#settings-screen-integration) 参照) によっては、ホスト側がその呼び出しを行わない限り画面がその場で更新されない組み方になり得ます。自分のコンテナ要素への参照を保持し、自分自身で再描画する実装の方が安全です
+- [ ] **宣言的設定 API (`getSettingDefinitions()`) を使う場合、`settingEl` のレイアウトをリセットしたか**: `render` コールバックに渡される `setting.settingEl` は Obsidian 標準の「1 行の設定項目」用のコンテナで、デフォルトは `display: flex` (横並び) です。Hotkey Preset Assistant は各コマンドブロックと Displaced commands ブロックを縦に並べるので、そのままだと表示が崩れます。([実装詳細](/for-developers/hotkey-preset-assistant/internal-architecture#getsettingdefinitions-implementation) 参照)
 - [ ] **既存スタイルとの整合**: UI は Obsidian 標準の `Setting` コンポーネントを使い、外部 npm 依存を追加せず、対象プラグイン既存の設定永続化パターンに沿っているか
 
 上記は実際に見落としが発生したパターンを含む具体例ですが、網羅的なリストではありません。[内部アーキテクチャ](/for-developers/hotkey-preset-assistant/internal-architecture) のページを最初から最後まで読み直し、上記の項目でカバーされていない要求事項や挙動があれば同じ厳密さでコードと突き合わせて監査し、最終報告で該当するファイル名・行番号を明示してください。
