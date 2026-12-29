@@ -45,11 +45,18 @@ It does the following:
 - Displaced commands' information is assumed to be saved in the host plugin's own `data.json`, not Obsidian's own `hotkeys.json`
 
 ## Document structure
-Structured around the standard SDD (Spec-Driven Development) three-document spec set, plus a fourth page: verification.
+Structured around the standard SDD (Spec-Driven Development) three-document spec set (WHAT/HOW/TASKS), plus background (WHY) and verification (VERIFY).
 
+- **WHY: this page (in part)** — background, purpose, and scope
 - **WHAT: [User-facing spec](/for-developers/hotkey-preset-assistant/user-facing-spec)** — what elements the screen shows, and how they should behave
 - **HOW: [Internal architecture](/for-developers/hotkey-preset-assistant/internal-architecture)** — API and data structures, and the internal implementation of conflict detection, Apply, and Restore
 - **TASKS: [Implementation steps](/for-developers/hotkey-preset-assistant/implementation-steps)** — a list of implementation steps
 - **VERIFY: [Verification](/for-developers/hotkey-preset-assistant/verification)** — a self-check checklist and acceptance scenarios for confirming the implementation matches the spec
 - (reference) **[Real-world example](/for-developers/hotkey-preset-assistant/uch-example)** — the definition file and CSS behind Universal Cursor Hotkeys' own actual settings screen
 - (reference) **[Changelog](/for-developers/hotkey-preset-assistant/changelog)**
+
+## License
+
+In this section, "this documentation" means the full set of Hotkey Preset Assistant developer docs, including this page (the user-facing spec, internal architecture, implementation steps, verification, real-world example, and changelog pages — text, diagrams, screenshots, and code examples included). It does not cover the rest of this site, or Universal Cursor Hotkeys' own source code (separately MIT-licensed).
+
+Unless a later [changelog](/for-developers/hotkey-preset-assistant/changelog) entry says otherwise, each revision of this documentation is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), effective from that revision's own changelog date. You're free to copy, adapt, and redistribute it — including for commercial purposes — as long as you credit [Hotkey Preset Assistant](https://shichishima.github.io/obsidian-universal-cursor-hotkeys/for-developers/hotkey-preset-assistant) (part of [Universal Cursor Hotkeys](https://github.com/shichishima/obsidian-universal-cursor-hotkeys)) and indicate if changes were made. Future revisions may be released under different terms.

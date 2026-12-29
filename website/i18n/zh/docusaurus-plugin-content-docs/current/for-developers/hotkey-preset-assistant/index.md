@@ -45,11 +45,18 @@ Universal Cursor Hotkeys 设置页面提供的「Hotkey Preset Assistant」，�
 - Displaced commands 的信息设想保存在宿主插件自身的 `data.json` 中，而非 Obsidian 本体的 `hotkeys.json`
 
 ## 文档结构
-基于 SDD (Spec-Driven Development) 的三份规格文档结构，并加入了一份验证页面 (VERIFY)。
+基于 SDD (Spec-Driven Development) 的三份规格文档结构 (WHAT/HOW/TASKS)，并加入了背景 (WHY) 与验证 (VERIFY)。
 
+- **WHY：本页面（部分内容）** — 背景、目的与范围
 - **WHAT: [界面规格](/for-developers/hotkey-preset-assistant/user-facing-spec)** — 界面应显示哪些元素、应如何表现
 - **HOW: [内部架构](/for-developers/hotkey-preset-assistant/internal-architecture)** — API、数据结构，以及冲突检测、Apply / Restore 的内部实现
 - **TASKS: [实现步骤](/for-developers/hotkey-preset-assistant/implementation-steps)** — 实现步骤列表
 - **VERIFY: [验证](/for-developers/hotkey-preset-assistant/verification)** — 用于确认实现是否按规格运行的自我检查清单与验收场景
 - (参考) **[实例示例](/for-developers/hotkey-preset-assistant/uch-example)** — 对应 Universal Cursor Hotkeys 实际设置页面的定义文件与 CSS
 - (参考) **[更新日志](/for-developers/hotkey-preset-assistant/changelog)**
+
+## 许可证
+
+本节所说的「本文档」，指包括本页面在内的 Hotkey Preset Assistant 开发者文档全集（界面规格、内部架构、实现步骤、验证、实例示例、更新日志，涵盖正文、图示、截图与代码示例）。不包括本站点的其他页面，也不包括 Universal Cursor Hotkeys 本体的源代码（另行采用 MIT 许可）。
+
+除非[更新日志](/for-developers/hotkey-preset-assistant/changelog)另有说明，本文档的每个版本均自其更新日志日期起，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可协议。您可以自由复制、改编与再分发本文档，包括用于商业用途，但请注明出处为 [Hotkey Preset Assistant](https://shichishima.github.io/obsidian-universal-cursor-hotkeys/for-developers/hotkey-preset-assistant)（[Universal Cursor Hotkeys](https://github.com/shichishima/obsidian-universal-cursor-hotkeys) 的一部分），并在修改后注明已作修改。未来版本可能采用不同的条款。

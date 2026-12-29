@@ -8,6 +8,10 @@ mode: for-developers/hotkey-preset-assistant
 
 # Hotkey Preset Assistant — 変更履歴
 
+## 2026-12-29
+- Hotkey Preset Assistant
+	- 本ドキュメント（本文・図・スクリーンショットを含む）に CC BY 4.0 ライセンスを明記しました。([該当箇所](/for-developers/hotkey-preset-assistant#ライセンス))
+
 ## 2026-12-26
 - Hotkey Preset Assistant
 	- 検証ステップは実装者 (実装エージェント) の自己申告だけで完了と判断しないよう追記しました。([該当箇所](/for-developers/hotkey-preset-assistant#使い方))

@@ -8,6 +8,10 @@ mode: for-developers/hotkey-preset-assistant
 
 # Hotkey Preset Assistant — Changelog
 
+## 2026-12-29
+- Hotkey Preset Assistant
+	- Licensed this documentation (text, diagrams, and screenshots included) under CC BY 4.0. ([Relevant section](/for-developers/hotkey-preset-assistant#license))
+
 ## 2026-12-26
 - Hotkey Preset Assistant
 	- Added a note that the verification step shouldn't be accepted on the implementer's (the implementing agent's) own self-report alone. ([Relevant section](/for-developers/hotkey-preset-assistant#how-to-use-this-documentation))

@@ -8,6 +8,10 @@ mode: for-developers/hotkey-preset-assistant
 
 # Hotkey Preset Assistant — 更新日志
 
+## 2026-12-29
+- Hotkey Preset Assistant
+	- 为本文档（涵盖正文、图示与截图）添加了 CC BY 4.0 许可声明。([相关章节](/for-developers/hotkey-preset-assistant#许可证))
+
 ## 2026-12-26
 - Hotkey Preset Assistant
 	- 补充说明验证步骤不应仅凭实现者(实现 Agent)自己的报告就判定完成。([相关章节](/for-developers/hotkey-preset-assistant#使用方法))

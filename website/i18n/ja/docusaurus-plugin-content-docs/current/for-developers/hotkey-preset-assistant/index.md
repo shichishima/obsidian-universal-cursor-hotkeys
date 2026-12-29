@@ -23,6 +23,7 @@ mode: for-developers/hotkey-preset-assistant
 - 元の設定に戻したい場合には自分でメモして控えておく必要がある
 
 ## 目的とゴール
+
 Universal Cursor Hotkeys の設定画面で提供している「Hotkey Preset Assistant」は、推奨ホットキーの一括設定を安全に行うための仕組みです。
 
 このようなことを行います：
@@ -45,12 +46,20 @@ Universal Cursor Hotkeys の設定画面で提供している「Hotkey Preset As
 - Displaced commands の情報は Obsidian 本体の hotkeys.json ではなく、ホストプラグイン自身の data.json に保存する前提です
 
 ## ドキュメント構成
-SDD (Spec-Driven Development) の仕様3点セットに、検証ページ (VERIFY) を加えた構成になっています。
 
+SDD (Spec-Driven Development) の仕様 3 点セット (WHAT/HOW/TASKS) に、背景 (WHY) と検証 (VERIFY) を加えた構成になっています。
+
+- **WHY: このページ(の一部)** — 背景・目的・スコープ
 - **WHAT: [設定画面仕様](/for-developers/hotkey-preset-assistant/user-facing-spec)** — 画面にどんな要素を表示し、どう振る舞うべきか
 - **HOW: [内部アーキテクチャ](/for-developers/hotkey-preset-assistant/internal-architecture)** — API・データ構造と衝突検知・Apply / Restore の内部実装
 - **TASKS: [実装手順](/for-developers/hotkey-preset-assistant/implementation-steps)** — 実装のステップ一覧
 - **VERIFY: [検証](/for-developers/hotkey-preset-assistant/verification)** — 実装が仕様通りに動作していることを確認するためのセルフチェック項目と受け入れシナリオ
 - (参考) **[実例サンプル](/for-developers/hotkey-preset-assistant/uch-example)** — Universal Cursor Hotkeys の実際の設定画面に対応する定義ファイルと CSS
 - (参考) **[変更履歴](/for-developers/hotkey-preset-assistant/changelog)**
+
+## ライセンス
+
+本セクションでいう「本ドキュメント」とは、上記「ドキュメント構成」に列挙された全ページ (本文・図・スクリーンショット・コード例を含む) を指します。本サイトの他のページや、Universal Cursor Hotkeys 本体のソースコード (別途 MIT ライセンス) は対象に含みません。
+
+[変更履歴](/for-developers/hotkey-preset-assistant/changelog) に別途明記されない限り、本ドキュメントの各リビジョンは、その変更履歴の日付の時点で [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) の下でライセンスされています。商用利用を含め、自由に複製・改変・再配布していただいて構いません。ただし [Hotkey Preset Assistant](https://shichishima.github.io/obsidian-universal-cursor-hotkeys/for-developers/hotkey-preset-assistant) ([Universal Cursor Hotkeys](https://github.com/shichishima/obsidian-universal-cursor-hotkeys) の一部) へのクレジット表示と、変更を加えた場合はその旨の明記をお願いします。将来のリビジョンは異なる条件になる場合があります。
 
