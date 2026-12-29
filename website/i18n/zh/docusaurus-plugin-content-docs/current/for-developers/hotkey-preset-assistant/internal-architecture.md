@@ -71,18 +71,32 @@ const app = this.app as unknown as ObsidianInternals;
 
 如果目标插件目前还没有设置页面，则需要用上述其中一种方式自行实现 `PluginSettingTab` 的子类。
 
-### 通过 `getSettingDefinitions()` 实现
+### 通过 `getSettingDefinitions()` 实现 \{#getsettingdefinitions-implementation}
 在实现 Hotkey Preset Assistant 之前，请先确认目标插件的 `PluginSettingTab` 子类是否实现了 `getSettingDefinitions()` (用 grep 检查即可)。如果已实现，则不要集成到 `display()`，而是向 `getSettingDefinitions()` 返回的数组中添加如下形式的元素。
 
 ```ts
 {
   name: "Hotkey Preset Assistant",
-  searchable: false,
-  render: (setting) => renderHotkeyPresetAssistant(setting.settingEl, plugin),
+  // searchable: false, // 仅在需要时设置(见下方说明)
+  render: (setting) => {
+    setting.settingEl.addClass("my-plugin-hpa-root"); // 见下方说明
+    renderHotkeyPresetAssistant(setting.settingEl, plugin);
+  },
 }
 ```
 
 - `render` 的参数(`setting`)中的 `settingEl` 就是实际的渲染目标 DOM 元素。
+	- 这是 Obsidian 标准的"单行设置项"容器，默认布局是 `display: flex`(横向排列)。Hotkey Preset Assistant 需要将各命令区块与 Displaced commands 区块纵向排列，不做处理的话画面会错乱。
+	- 请如下所示添加专用 class，并通过 CSS 将其重置为 `display: block`。
+```css
+.setting-item.my-plugin-hpa-root {
+  display: block;
+}
+```
+- 声明式 API 带来的"可被搜索到"这一特性，其粒度是 `getSettingDefinitions()` 返回数组中的每一个元素。
+	- 按上面的写法，"所有命令区块 + Displaced commands 区块"整体会以"Hotkey Preset Assistant"这个名字注册为一个条目。
+	- 省略 `searchable` 时默认值为 `true`(可被搜索到)。
+	- 如果想避免让这个(可能很大的)整体区块作为单一搜索结果出现，请显式设为 `false`。
 - 如果该数组的结构是分成多个页面 / 分区分别调用的(例如各个子页面共用同一个工具性回调函数)，一旦集成位置选错，Hotkey Preset Assistant 就会被重复渲染(渲染次数等于页面数)。请不要搭载在现有的共用回调上，而是只在一处添加专用的条目。
 - 根据目标插件所固定的 `obsidian` npm 包版本不同，这些类型定义可能并不存在(1.13.0 之前)。此时请自行准备这些结构化类型(手写 `interface`)。
 
