@@ -10,7 +10,12 @@ mode: for-developers/hotkey-preset-assistant
 
 ## 2026-12-29
 - Hotkey Preset Assistant
+	- Added a note to the AI-agent reading instructions that this page's own filename is index.md. ([Relevant section](/for-developers/hotkey-preset-assistant#how-to-use-this-documentation))
 	- Licensed this documentation (text, diagrams, and screenshots included) under CC BY 4.0. ([Relevant section](/for-developers/hotkey-preset-assistant#license))
+- Internal architecture
+	- Expanded on implementing via `getSettingDefinitions()`: documented resetting `settingEl`'s layout and how showing up in search results works. ([Relevant section](/for-developers/hotkey-preset-assistant/internal-architecture#getsettingdefinitions-implementation))
+- Verification
+	- Added a checklist item for whether `settingEl`'s layout was reset when using the declarative settings API. ([Relevant section](/for-developers/hotkey-preset-assistant/verification#2-static-spec-to-code-audit))
 
 ## 2026-12-26
 - Hotkey Preset Assistant

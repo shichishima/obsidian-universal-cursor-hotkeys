@@ -71,18 +71,32 @@ There are several patterns for building a plugin's settings screen in Obsidian. 
 
 If the target plugin doesn't have a settings screen yet, you'll need to implement the `PluginSettingTab` subclass itself using one of the patterns above.
 
-### Implementing via `getSettingDefinitions()`
+### Implementing via `getSettingDefinitions()` \{#getsettingdefinitions-implementation}
 Before implementing Hotkey Preset Assistant, check whether the target plugin's `PluginSettingTab` subclass implements `getSettingDefinitions()` (a simple grep is enough). If it does, integrate by adding an element of the following shape to the array `getSettingDefinitions()` returns, instead of to `display()`.
 
 ```ts
 {
   name: "Hotkey Preset Assistant",
-  searchable: false,
-  render: (setting) => renderHotkeyPresetAssistant(setting.settingEl, plugin),
+  // searchable: false, // only if needed (see the note below)
+  render: (setting) => {
+    setting.settingEl.addClass("my-plugin-hpa-root"); // see the note below
+    renderHotkeyPresetAssistant(setting.settingEl, plugin);
+  },
 }
 ```
 
 - The `settingEl` on `render`'s argument (`setting`) is the actual DOM element to render into.
+	- This is Obsidian's standard "one-row setting item" container, which defaults to `display: flex` (horizontal layout). Hotkey Preset Assistant stacks each command block and the Displaced commands block vertically, so without a fix the layout breaks.
+	- Add a dedicated class as shown below, and reset it to `display: block` via CSS.
+```css
+.setting-item.my-plugin-hpa-root {
+  display: block;
+}
+```
+- Showing up in search results — a benefit of the declarative API — happens at the granularity of each element of the array `getSettingDefinitions()` returns.
+	- With the code above, the whole thing (all command blocks plus the Displaced commands block) is registered under the single name "Hotkey Preset Assistant".
+	- `searchable` defaults to `true` (searchable) when omitted.
+	- If you want to avoid the whole, possibly large block showing up as a single search result, set it to `false` explicitly.
 - If this array's structure is built across multiple pages/sections (e.g. reusing a shared utility callback for every sub-page), integrating in the wrong place will render Hotkey Preset Assistant multiple times (once per page). Don't piggyback on an existing shared callback — add a dedicated entry in exactly one place.
 - Depending on which version of the `obsidian` npm package the target plugin pins, these type definitions may not exist (before 1.13.0). In that case, prepare these structural types yourself (as a hand-written `interface`).
 

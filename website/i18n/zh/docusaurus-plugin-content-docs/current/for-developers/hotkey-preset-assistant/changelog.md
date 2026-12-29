@@ -10,7 +10,12 @@ mode: for-developers/hotkey-preset-assistant
 
 ## 2026-12-29
 - Hotkey Preset Assistant
+	- 在面向 AI Agent 的阅读说明中补充了：本页自身的文件名是 index.md。([相关章节](/for-developers/hotkey-preset-assistant#使用方法))
 	- 为本文档（涵盖正文、图示与截图）添加了 CC BY 4.0 许可声明。([相关章节](/for-developers/hotkey-preset-assistant#许可证))
+- 内部架构
+	- 补充完善了通过 `getSettingDefinitions()` 实现的方式：记录了重置 `settingEl` 布局、以及搜索结果展示方式相关的说明。([相关章节](/for-developers/hotkey-preset-assistant/internal-architecture#getsettingdefinitions-implementation))
+- 验证
+	- 新增了一项检查清单：使用声明式设置 API 时是否重置了 `settingEl` 的布局。([相关章节](/for-developers/hotkey-preset-assistant/verification#2-规格与代码的静态审查))
 
 ## 2026-12-26
 - Hotkey Preset Assistant

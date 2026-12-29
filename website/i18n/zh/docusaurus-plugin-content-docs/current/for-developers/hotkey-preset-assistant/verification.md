@@ -49,6 +49,7 @@ mode: for-developers/hotkey-preset-assistant
 - [ ] **Displaced 的记录条件**: 在 Override 从冲突对象处剥夺按键时，是否仅在"剥夺后该对象的快捷键变为 0 个"的情况下才记录为 Displaced(参见[内部架构](/for-developers/hotkey-preset-assistant/internal-architecture#applying-a-hotkey)中"应用快捷键(Set / Override)"一节的步骤 2)？当对方仍保留其他快捷键时，是否没有误记录？
 - [ ] **Restore 的幂等性**: Restore 是否只恢复被剥夺的快捷键，完全不触碰其他任何用户设置？
 - [ ] **重新渲染是否真正反映到画面**: Set / Override / Apply recommended / Restore 点击后的重新渲染，是否依赖宿主插件自己的设置标签页调用 `display()` 或 `update()`？根据目标插件设置页面的构建方式(参见[内部架构](/for-developers/hotkey-preset-assistant/internal-architecture#settings-screen-integration)中"如何集成到设置页面")，如果宿主不主动调用该方法，画面可能无法就地更新。更安全的做法是自己持有容器元素的引用，由自己负责重新渲染
+- [ ] **使用声明式设置 API (`getSettingDefinitions()`) 时，是否重置了 `settingEl` 的布局**: 传给 `render` 回调的 `setting.settingEl` 是 Obsidian 标准的"单行设置项"容器，默认是 `display: flex`(横向排列)。Hotkey Preset Assistant 需要将各命令区块与 Displaced commands 区块纵向排列，不做处理的话画面会错乱(参见[内部架构](/for-developers/hotkey-preset-assistant/internal-architecture#getsettingdefinitions-implementation)中的实现细节)
 - [ ] **与现有样式的一致性**: UI 是否使用 Obsidian 标准的 `Setting` 组件，没有添加外部 npm 依赖，并且遵循目标插件现有的设置持久化模式？
 
 以上是包含真实发生过的遗漏模式在内的具体示例，但并非完整列表。请从头到尾重新阅读[内部架构](/for-developers/hotkey-preset-assistant/internal-architecture)，如果其中描述的某个需求或行为尚未被上述任何一项覆盖，也请以同样的严谨程度与代码核对，并在最终报告中注明对应的文件名与行号。

@@ -72,18 +72,32 @@ Obsidian においてプラグイン設定画面を構築する方式にはい�
 
 もし対象プラグインが現時点で設定画面を持っていない場合は、上記いずれかの方式で `PluginSettingTab` 継承クラス自体を実装することになります。
 
-### `getSettingDefinitions()` による実装
+### `getSettingDefinitions()` による実装 \{#getsettingdefinitions-implementation}
 Hotkey Preset Assistant を実装する前に、対象プラグインの `PluginSettingTab` 継承クラスが `getSettingDefinitions()` を実装しているか確認してください (grep で十分です)。実装している場合、`display()` ではなく `getSettingDefinitions()` が返す配列に以下の形の要素を追加して組み込みます。
 
 ```ts
 {
   name: "Hotkey Preset Assistant",
-  searchable: false,
-  render: (setting) => renderHotkeyPresetAssistant(setting.settingEl, plugin),
+  // searchable: false, // 必要な場合のみ (後述の注意点を参照)
+  render: (setting) => {
+    setting.settingEl.addClass("my-plugin-hpa-root"); // 次の注意点を参照
+    renderHotkeyPresetAssistant(setting.settingEl, plugin);
+  },
 }
 ```
 
 - `render` の引数 (`setting`) の `settingEl` が実際の描画先の DOM 要素です。
+	- これは Obsidian 標準の「1 行の setting 項目」用コンテナで、デフォルトで `display: flex` (横並び) のレイアウトなので、そのままだと横並び表示されてしまいます。
+	- 以下のように専用クラスを付けて CSS で `display: block` に戻すことでブロック見出しやテーブルなど複数要素を縦に並べることができます。
+```css
+.setting-item.my-plugin-hpa-root {
+  display: block;
+}
+```
+- 宣言的 API の効能である検索結果への表示は `getSettingDefinitions()` が返却する配列の要素の単位です。
+	- 上記の書き方だと「全てのコマンドブロック＋Displaced commands ブロック」全体を「Hotkey Preset Assistant」という名前で登録します。
+	- `searchable` 省略時のデフォルトは `true` (検索対象になる) です。
+	- 巨大なブロック群が 1 つの検索結果となるのが紛らわしい場合は、明示的に `false` にしてください。
 - この配列が複数のページ / セクションに分けて呼ばれる構造になっている場合 (サブページごとに共通のユーティリティ用コールバックを使い回している場合など)、組み込み先を間違えると Hotkey Preset Assistant が複数回 (ページ数分) 描画されてしまいます。既存の共有コールバックに相乗りさせず、専用のエントリを 1 箇所だけに追加してください。
 - `obsidian` npm パッケージのバージョンによっては型定義が存在しない場合があります (1.13.0 より前)。その場合にはこれらの構造的な型を自前で (手書きの `interface` で) 用意してください。
 
