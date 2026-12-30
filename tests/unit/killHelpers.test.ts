@@ -16,6 +16,7 @@ describe('killHelpers', () => {
 		plugin.TABLE_DELIMITER_REGEX = /^\s*\|?[:\s]*?-+[:\s-]*\|[:\s-|]*$/
 		plugin.isKillChaining = false
 		plugin.killCache = ''
+		plugin.killRing = []
 	})
 
 	// ===========================================================================

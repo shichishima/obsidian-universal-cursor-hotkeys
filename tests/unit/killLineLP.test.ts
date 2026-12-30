@@ -136,6 +136,7 @@ describe('killLineInTableLP', () => {
 		plugin.isKillChaining     = false
 		plugin.isDispatchingKill  = false
 		plugin.killCache          = ''
+		plugin.killRing           = []
 		vi.stubGlobal('navigator', {
 			clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
 		})
