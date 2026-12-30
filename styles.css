@@ -155,7 +155,10 @@
 }
 
 /* ── Column headers ──────────────────────────────────────── */
-.uch-col-header        { padding: 2px 8px; font-size: 0.8em; opacity: 0.5; }
+/* font-weight/text-align reset to <td>'s own defaults -- these are real
+   <th> elements (table semantics/accessibility), and browsers bold and
+   center <th> text by default. */
+.uch-col-header        { padding: 2px 8px; font-size: 0.8em; opacity: 0.5; font-weight: normal; text-align: left; }
 .uch-col-header-first  { padding-left: 40px; }
 .uch-col-header-action { text-align: right; cursor: pointer; user-select: none; white-space: nowrap; }
 
