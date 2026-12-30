@@ -18,6 +18,12 @@ import UniversalCursorHotkeysPlugin from '../../src/main.ts'
 
 function makePlugin() {
 	const plugin: any = Object.create(UniversalCursorHotkeysPlugin.prototype)
+	// getFirstBodyLine (called unconditionally by moveCursorUpImpl) checks
+	// for an active MarkdownView first; none of this file's scenarios are
+	// about frontmatter detection, so reporting "no view" here is enough
+	// to fall through to its no-frontmatter default (see the cm.state.field
+	// mock in makeEditor below for the rest of that fallthrough).
+	plugin.app = { workspace: { getActiveViewOfType: vi.fn().mockReturnValue(null) } }
 	plugin.isLivePreviewMode    = vi.fn().mockReturnValue(true)
 	plugin.isPositionInTable    = vi.fn().mockReturnValue(false)
 	plugin.moveCursorUpInTable  = vi.fn()
@@ -38,12 +44,26 @@ function makeEditor(lines: string[], line: number, ch: number) {
 			lineCount: vi.fn().mockReturnValue(lines.length),
 			setCursor,
 			exec,
+			// posToOffset is only reached when cursor.line === firstBodyLine
+			// (the "cursor already on the first body line" goal-column-
+			// preservation branch) -- a plain stub is enough since this
+			// file's scenarios aren't testing that preservation itself.
+			posToOffset: vi.fn().mockReturnValue(0),
 			// Single-range selection: reconcileSecondaryRangesAfterTableCrossing/
 			// dropSecondariesAboutToCrossTableBoundary (called by
 			// moveCursorUp/Down's own wrappers) short-circuit on
 			// ranges.length <= 1, so this file's single-cursor scenarios never
 			// touch anything beyond this array's length.
-			cm: { state: { selection: { ranges: [{ head: 0 }] } } },
+			// field() backs getFirstBodyLine's no-MarkdownView fallthrough
+			// (editorLivePreviewField lookup) -- undefined here means "not
+			// a live-preview CM6 field in this fixture," which correctly
+			// short-circuits getFirstBodyLine to its no-frontmatter 0.
+			// coordsAtPos returning null short-circuits the goal-column
+			// preservation's own `if (beforeCoords)` branch below it.
+			cm: {
+				state: { selection: { ranges: [{ head: 0 }] }, field: vi.fn().mockReturnValue(undefined) },
+				coordsAtPos: vi.fn().mockReturnValue(null),
+			},
 		},
 		setCursor,
 		exec,
