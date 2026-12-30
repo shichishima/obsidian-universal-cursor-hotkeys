@@ -5505,3 +5505,17 @@ silently never ran as part of "the full E2E suite" at all. Added
 (right after `pageUpDownTitlePropertyFallthrough.e2e.ts`, matching
 that feature's own landing order). Re-verified standalone:
 7 passing, 7 total.
+
+## HPA column-header `<th>` fix (fix/hpa-collapse-scroll-table-headers)
+
+Pure semantic/accessibility change (`<td>` -> `<th>` for the Hotkey
+Preset Assistant's three column-header rows, plus a CSS reset to keep
+the visual appearance unchanged) -- no behavior to cover with a new
+spec. Full suite: 327 passing, 2 failing in the main group (18
+passing, 3 failing in the isolated propertyCtrlG/propertyNameEdit
+group, matching the already-documented deferred gap exactly). Specs
+confirmed unrelated to this change: `basesPropertyEditing.e2e.ts`(7)
+(passed cleanly, 9/9, on an isolated rerun) and
+`undoInCellVLStale.e2e.ts` (failed again in isolation, but this is the
+same already-documented pre-existing flaky spec tracked elsewhere in
+this file -- zero code overlap with a settings-tab header-cell change).
