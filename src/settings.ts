@@ -229,6 +229,16 @@ export const computeRow = (
 
 	if (def.recommended === null) {
 		if (allCurrentHotkeys.length > 0) {
+			const customId = hotkeyId(allCurrentHotkeys[0]);
+			const conflictIds = (reverseMap.get(customId) ?? []).filter(id => id !== fullId && cmds?.[id] !== undefined);
+			if (conflictIds.length > 0) {
+				return {
+					name: def.name, key: '',
+					current: formatHotkey(allCurrentHotkeys[0]),
+					extraCount: allCurrentHotkeys.length - 1,
+					status: '🔴Conflict: ', conflictIds, action: 'done',
+				};
+			}
 			return {
 				name: def.name, key: '',
 				current: formatHotkey(allCurrentHotkeys[0]),

@@ -172,6 +172,39 @@ describe('computeRow — recommended: null', () => {
 		expect(row.extraCount).toBe(2)
 		expect(row.current).toBe('Ctrl+P')
 	})
+	it('assigned hotkey held by another active command → 🔴Conflict, not 🟢Custom', () => {
+		const otherId = 'other-plugin:some-cmd'
+		const hk = baked('Ctrl', 'H')
+		const entries: Array<[string, BakedHotkey]> = [
+			[uchId('page-down'), hk],
+			[otherId,            hk],
+		]
+		const row = computeRow(
+			def('page-down', null),
+			makeEffective(entries),
+			makeReverseMap(entries),
+			cmds([otherId]),
+		)
+		expect(row.action).toBe('done')
+		expect(row.status).toBe('🔴Conflict: ')
+		expect(row.conflictIds).toEqual([otherId])
+	})
+	it('assigned hotkey held by a disabled plugin command → 🟢Custom, excluded from conflictIds', () => {
+		const disabledId = 'disabled-plugin:some-cmd'
+		const hk = baked('Ctrl', 'H')
+		const entries: Array<[string, BakedHotkey]> = [
+			[uchId('page-down'), hk],
+			[disabledId,         hk],
+		]
+		const row = computeRow(
+			def('page-down', null),
+			makeEffective(entries),
+			makeReverseMap(entries),
+			cmds([]),
+		)
+		expect(row.status).toBe('🟢Custom')
+		expect(row.conflictIds).toEqual([])
+	})
 })
 
 describe('computeRow — recommended set, already applied', () => {
