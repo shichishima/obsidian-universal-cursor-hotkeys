@@ -1,6 +1,6 @@
 import { browser, expect } from '@wdio/globals'
-import { describe, it } from 'mocha'
-import { openFixtureAndGetContentStart, enableVimMode, waitForInTableCell } from '../helpers'
+import { describe, it, after } from 'mocha'
+import { openFixtureAndGetContentStart, enableVimMode, disableVimMode, waitForInTableCell } from '../helpers'
 
 // Priority-4 (last tier) Vim coverage: the leader-key table-structure/
 // table-navigation commands (off by default — enabled per test via
@@ -18,6 +18,8 @@ import { openFixtureAndGetContentStart, enableVimMode, waitForInTableCell } from
 // itself works live; the other 16 share the identical wiring and aren't
 // each individually re-verified.
 describe('Vim leader-key table commands (table navigation + a table-structure sample)', function () {
+	after(disableVimMode) // restore the vault's default Vim-mode-off state for whatever runs next
+
 	function getState() {
 		return browser.executeObsidian(({ app, obsidian }) => {
 			const view = app.workspace.getActiveViewOfType(obsidian.MarkdownView)!

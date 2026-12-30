@@ -1,6 +1,6 @@
 import { browser, expect } from '@wdio/globals'
-import { describe, it } from 'mocha'
-import { openFixtureAndGetContentStart, enableVimMode, waitForInTableCell } from '../helpers'
+import { describe, it, after } from 'mocha'
+import { openFixtureAndGetContentStart, enableVimMode, disableVimMode, waitForInTableCell } from '../helpers'
 
 // Priority-2 Vim motion coverage: w/b/e (and by extension W/B/E/ge/gE, which
 // share the exact same moveByWords override, distinguished only by
@@ -9,6 +9,8 @@ import { openFixtureAndGetContentStart, enableVimMode, waitForInTableCell } from
 // vanilla codemirror-vim, unmodified; this suite is the first real-Obsidian
 // coverage of the parts that aren't.
 describe('Vim motions: w/b/e (word motions, table-crossing + CJK)', function () {
+	after(disableVimMode) // restore the vault's default Vim-mode-off state for whatever runs next
+
 	function getState() {
 		return browser.executeObsidian(({ app, obsidian }) => {
 			const view = app.workspace.getActiveViewOfType(obsidian.MarkdownView)!

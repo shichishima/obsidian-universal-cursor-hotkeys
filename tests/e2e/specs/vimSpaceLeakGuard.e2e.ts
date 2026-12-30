@@ -1,6 +1,6 @@
 import { browser, expect } from '@wdio/globals'
-import { describe, it } from 'mocha'
-import { openFixtureAndGetContentStart, enableVimMode } from '../helpers'
+import { describe, it, after } from 'mocha'
+import { openFixtureAndGetContentStart, enableVimMode, disableVimMode } from '../helpers'
 
 // Real-Obsidian coverage for the 0.11.2 "bare Space inserts a literal
 // space" fix. Root cause, confirmed by reading vim-support.ts directly:
@@ -18,6 +18,8 @@ import { openFixtureAndGetContentStart, enableVimMode } from '../helpers'
 // sticky for the rest of the session) - that persistence is exactly what
 // this test confirms actually holds up.
 describe('Vim Space leak-guard (no literal space after toggling table features off)', function () {
+	after(disableVimMode) // restore the vault's default Vim-mode-off state for whatever runs next
+
 	it('toggle table navigation on, then off, then a bare Space does not insert a literal space', async function () {
 		await enableVimMode()
 		await openFixtureAndGetContentStart('VimSpaceLeakGuard.md')

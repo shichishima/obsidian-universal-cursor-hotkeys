@@ -31,6 +31,23 @@ export async function enableVimMode() {
 	})
 }
 
+// fix/ctrl-g-suggester-popup-escape: every vim spec called enableVimMode()
+// but none called a matching disable afterward, leaking the global
+// 'vimMode' config ON for the rest of a full-suite run -- confirmed live
+// to corrupt a later, unrelated spec (ctrlGSuggesterEscape.e2e.ts) that
+// opens a fresh file and types literal characters into the body expecting
+// plain Insert-mode behavior: with vimMode still on, a freshly-constructed
+// view's CM6 instance gets the Vim keymap extension wired in (same
+// construction-time hook enableVimMode's own comment describes), and a
+// literal "[" became a Vim Normal-mode keystroke instead of inserting
+// text. Each vim spec's own `after()` should call this to restore the
+// vault's default state for whatever runs next.
+export async function disableVimMode() {
+	await browser.executeObsidian(({ app }) => {
+		(app.vault as any).setConfig('vimMode', false)
+	})
+}
+
 // Opt-in (E2E_POPOUT=1, see package.json's "test:e2e:popout") reroutes every
 // fixture open through a single shared popout window instead of the main
 // one, letting the existing suite run unmodified against a popout — for

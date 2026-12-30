@@ -1,6 +1,6 @@
 import { browser, expect } from '@wdio/globals'
-import { describe, it } from 'mocha'
-import { openFixtureAndGetContentStart, enableVimMode, waitForInTableCell } from '../helpers'
+import { describe, it, after } from 'mocha'
+import { openFixtureAndGetContentStart, enableVimMode, disableVimMode, waitForInTableCell } from '../helpers'
 
 // Real-Obsidian coverage for u/Ctrl-r inside a table cell. Confirmed by
 // reading vim-support.ts directly: tableUndo/tableRedo delegate to
@@ -19,6 +19,8 @@ import { openFixtureAndGetContentStart, enableVimMode, waitForInTableCell } from
 // the selection right after delegating) is exactly what this suite
 // confirms actually holds up end-to-end.
 describe('Vim u/Ctrl-r inside a table cell (Editor.undo/redo delegation)', function () {
+	after(disableVimMode) // restore the vault's default Vim-mode-off state for whatever runs next
+
 	function getContent() {
 		return browser.executeObsidian(({ app, obsidian }) => {
 			const view = app.workspace.getActiveViewOfType(obsidian.MarkdownView)!

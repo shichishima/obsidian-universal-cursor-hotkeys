@@ -5519,3 +5519,104 @@ confirmed unrelated to this change: `basesPropertyEditing.e2e.ts`(7)
 `undoInCellVLStale.e2e.ts` (failed again in isolation, but this is the
 same already-documented pre-existing flaky spec tracked elsewhere in
 this file -- zero code overlap with a settings-tab header-cell change).
+
+## Ctrl-G now closes an open suggester popup -- `[[`, slash-command, etc. (fix/ctrl-g-suggester-popup-escape)
+
+Obsidian's own `[[`/`#`/`![[`/slash-command EditorSuggest popup never
+steals DOM focus from the editor -- confirmed live and via decompiling
+`app.asar` (its popup element is appended to `document.body` as a
+sibling of the editor, not an ancestor/descendant of it; the shared
+base class adds a `.suggestion-container` class to it, the same class
+Obsidian's own code elsewhere tests for via
+`el.closest(".suggestion-container, .date-input-popup")`). Previously,
+Ctrl-G (keyboard-quit) ran `keyboardQuit()` against the editor
+underneath instead and left the popup open -- reproduced live via a
+throwaway diagnostic spec before writing the fix (`.suggestion-
+container` count stayed 1 after running the command). Fixed by
+detecting any open `.suggestion-container` in `activeDocument` first
+and redispatching a synthetic Escape on `activeDocument.activeElement`
+(not necessarily the outer editor's own contentDOM -- could be a
+focused table cell's own inner CM6), which the popup's own
+already-pushed Scope claims and closes, same shape as every other
+`escapeRedispatch` call site in this plugin.
+
+New spec `ctrlGSuggesterEscape.e2e.ts`, 3/3 passing: (1) in the note
+body, Ctrl-G closes the popup and returns focus to the editor at the
+cursor position left by typing `[[` itself; (2) the same inside a Live
+Preview table cell's own inner editor; (3) regression -- with no
+suggester open, Ctrl-G still collapses an active Set-mark selection in
+the body exactly as before (same scenario as
+`propertyCtrlG.e2e.ts`(6)). Also re-ran `plainInputCommands.e2e.ts`,
+`basesCellNavigation.e2e.ts`, `basesPropertyEditing.e2e.ts`,
+`excalidrawSetMarkMouseExit.e2e.ts`, `frontmatterRecenter.e2e.ts`, and
+`propertySuggesterScopeLimitation.e2e.ts` in isolation (every other
+spec touching `keyboard-quit` or a suggester) -- all passing, no
+regressions.
+
+**Real test-infra bug found while registering this spec in the full
+suite**: `wdio.conf.mts`'s `specs` array is an explicit list, not a
+glob -- the new file silently didn't run at all until added there (the
+first full-suite attempt showed the exact same pass/fail counts as
+before the new spec existed, which is what gave this away). Once
+added, (1)/(2) failed ONLY in the full suite, not in isolation --
+tracked down (via a temporarily trimmed spec list to cheaply reproduce
+the shared-session interaction, plus inline diagnostics) to a real,
+previously-undiscovered leak: every `vim*.e2e.ts` spec calls
+`enableVimMode()` (sets the vault's `vimMode` config true) but none
+called a matching disable, leaking it ON for the rest of the suite.
+`ctrlGSuggesterEscape.e2e.ts` was simply the first spec since the vim
+block to open a fresh file and type literal characters into the body
+expecting plain Insert-mode behavior -- with `vimMode` still on, the
+freshly-constructed view's CM6 instance got the Vim keymap extension
+wired in, and the literal `[` became a Vim Normal-mode keystroke
+(confirmed live: cursor landed at `{line:1,ch:0}`, line text
+unchanged, instead of inserting text) instead of ever opening the
+suggester. Fixed at the source: added `disableVimMode()` to
+`helpers.ts` and an `after(disableVimMode)` hook to all 6 `vim*.e2e.ts`
+specs; also added a defensive `before(disableVimMode)` to
+`ctrlGSuggesterEscape.e2e.ts` itself, independent of the source fix.
+Final full-suite re-run after both fixes: 332 passing / 0 failing in
+the main group (up from the pre-existing 329/0 baseline, confirming
+the 3 new tests plus the previously-observed flaky
+`undoInCellVLStale.e2e.ts`/`basesPropertyEditing.e2e.ts`(7) all passed
+clean this run), 18 passing / 3 failing in the isolated group (the
+same already-documented deferred gap, unaffected).
+
+**2026-12-31: added test (4), the slash-command menu** (user manually
+confirmed Ctrl-G closes it, then asked for E2E coverage). The fix's
+own detection is generic (`.suggestion-container` existence, not
+specific to the wikilink suggester), so it already covered this case
+without any code change -- only a new test was needed. "Slash command"
+is a core plugin, OFF by default (confirmed both via `app.asar`'s
+`defaultOn=!1` and live in this vault); test (4) enables it with
+`internalPlugins.plugins['slash-command'].enable(false)` (same call
+shape Settings -> Core plugins' own toggle uses, `false` = don't
+persist to the vault's `core-plugins.json`), types `/` instead of
+`[[`, and otherwise mirrors test (1) exactly. The describe block's
+shared `after()` now also disables the plugin unconditionally
+(`if (slashCommand?.enabled) await slashCommand.disable(false)`) --
+same leak-prevention shape as the `vimMode` fix above, since enabling
+a core plugin is a vault-wide state change that would otherwise leak
+into whatever spec runs next in the shared main-group session.
+4/4 passing in isolation. Verified the cleanup itself holds (a
+follow-up diagnostic spec read `slash-command`'s `enabled` flag after
+this spec ran -- `false`, as expected) -- though the two specs landed
+in separate wdio workers/sessions for that specific check, so it
+didn't exercise the real shared-session ordering; the cleanup code's
+shape is the same unconditional-in-`after()` pattern already proven
+correct for `vimMode`, so this is treated as sufficiently verified
+without needing a dedicated shared-session repro.
+
+Full suite re-run after this addition: main group 332 passing / 1
+failing (333 total, +1 for the new test; the 1 failure was
+`undoInCellVLStale.e2e.ts`, the same test flagged as flaky above, not
+a regression). Isolated group showed 2 extra failures beyond the
+documented baseline (`propertyNameEdit.e2e.ts` (6)/(7), alongside the
+already-known (2)/(12) and `propertyCtrlG.e2e.ts`(7)) -- re-ran just
+those two spec files alone per [[feedback_no_full_suite_rerun_for_flaky_check]]'s
+spirit (a targeted recheck, not a blind full-suite retry) and got
+exactly the documented baseline back (12 passing / 2 failing +
+`propertyCtrlG`'s 1), confirming (6)/(7) were one-off flakiness under
+load, not caused by this change -- these specs run in their own
+separate Obsidian session per file and have no code path connecting
+to the slash-command plugin at all.
