@@ -11,6 +11,7 @@
 
 - **Ctrl-Space no longer swallows Bases' fixed "select column" shortcut** — specifically when Set-mark, whose own default binding this is, is bound there. Present since Bases support was added (0.13.0).
 - **Key Upgrades no longer swallow native Bases behavior** — even with Key Upgrades on, Home/End in a Bases table now jumps to the first/last column, Page Up/Down scrolls the table up/down, and the arrow keys move the selected cell. Everywhere else in Bases — Document start/end in any view, and every Key Upgrade in a Cards/List/Kanban view — now does nothing instead of moving the underlying note's own cursor. Present since Bases support was added (0.13.0).
+- **Quick setup assistant no longer hides a real conflict for a command with no recommended hotkey** — it showed 🟢Custom instead of 🔴Conflict, contrary to its own documented behavior. Present since the Quick setup assistant was added (0.11.0).
 
 ## [0.14.1] - 2026-12-10
 
