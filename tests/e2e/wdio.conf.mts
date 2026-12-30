@@ -81,6 +81,7 @@ export const config: WebdriverIO.Config = {
 		'./specs/propertyKeyUpgradeInterference.e2e.ts',
 		'./specs/propertyValueEditMovement.e2e.ts',
 		'./specs/propertySuggesterScopeLimitation.e2e.ts',
+		'./specs/ctrlGSuggesterEscape.e2e.ts',
 		'./specs/propertyValueEditSetMark.e2e.ts',
 		'./specs/propertyValueEditKillYank.e2e.ts',
 		'./specs/propertyValueEditKillWord.e2e.ts',

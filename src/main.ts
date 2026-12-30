@@ -129,6 +129,21 @@ const BASES_TABLE_CONTAINER_SELECTOR = '.bases-table-container';
 // cursor-top/bottom had on the table container before ITS OWN fix --
 // confirmed live via a diagnostic for all 3 view types.
 const BASES_NON_TABLE_CONTAINER_SELECTOR = '.bases-cards-container, .bases-list-container, .bases-kanban-container';
+// fix/ctrl-g-suggester-popup-escape: Obsidian's own EditorSuggest/
+// PopoverSuggest popups (the `[[` wikilink/tag/embed suggester, the
+// slash-command menu, etc.) are appended to document.body as a sibling
+// of the editor, not a DOM ancestor/descendant of it, and never steal
+// focus away from the editor -- confirmed live and via decompiling
+// app.asar (the shared base class adds this exact class to its popup
+// element; Obsidian's own code elsewhere tests for an open suggester
+// the same way, via `el.closest(".suggestion-container, .date-input-
+// popup")`). So it can't be found via `.closest()` from the focused
+// editor element -- a plain existence check in the active document is
+// enough, and matches every suggester type (confirmed live for the
+// wikilink suggester; also covers the Properties value suggester's own
+// `.suggestion-container.mod-property-value`, though that one is
+// already handled via quitRefocus on its own distinct surface types).
+const SUGGESTION_CONTAINER_SELECTOR = '.suggestion-container';
 // feat/checkcallback-frontmatter-completion / fix/property-multiselect-
 // pill-command-fallthrough / fix/property-simple-type-command-
 // fallthrough: three real gaps found live, one per atom (row/heading/
@@ -1251,7 +1266,25 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// Ctrl-Z/Ctrl-Shift-Z only) -- decline outright instead of
 				// dispatching a synthetic event nobody claims.
 				basesNonTableContainer: false,
-				editor: editor => { if (this.isComposing(editor)) return; this.keyboardQuit(editor); },
+				// A `[[`/`#`/`![[`/slash-command EditorSuggest popup never
+				// steals DOM focus from the editor (see
+				// SUGGESTION_CONTAINER_SELECTOR's own comment), so without
+				// this check this command would run keyboardQuit() against
+				// the editor underneath and leave the popup open --
+				// confirmed live. escapeRedispatch on the actually-focused
+				// element (not necessarily `editor`'s own contentDOM --
+				// could be a focused table cell's own inner CM6) reaches
+				// the popup's own pushed Scope, which already claims
+				// Escape, closing it -- same confirmed-working shape as
+				// every other escapeRedispatch call site above.
+				editor: editor => {
+					if (this.isComposing(editor)) return;
+					if (activeDocument.querySelector(SUGGESTION_CONTAINER_SELECTOR)) {
+						escapeRedispatch(activeDocument.activeElement as HTMLElement);
+						return;
+					}
+					this.keyboardQuit(editor);
+				},
 			},
 			'add-cursor-below': {
 				editor: editor => { if (this.isComposing(editor)) return; this.addCursorVertically(editor, true); },

@@ -1,6 +1,6 @@
 import { browser, expect } from '@wdio/globals'
-import { describe, it } from 'mocha'
-import { openFixtureAndGetContentStart, enableVimMode, waitForInTableCell } from '../helpers'
+import { describe, it, after } from 'mocha'
+import { openFixtureAndGetContentStart, enableVimMode, disableVimMode, waitForInTableCell } from '../helpers'
 
 // Priority-3 Vim motion coverage: h/l/x (grapheme-aware, cell-boundary
 // clamped), ^/I (Smart home reuse), J (Smart join reuse). First real-
@@ -8,6 +8,8 @@ import { openFixtureAndGetContentStart, enableVimMode, waitForInTableCell } from
 // above) — these specific ones were never table-cell-crossing-complex
 // enough to need their own dedicated real-Obsidian test until now.
 describe('Vim motions: h/l/x (grapheme+cell clamp), ^/I (Smart home reuse), J (Smart join reuse)', function () {
+	after(disableVimMode) // restore the vault's default Vim-mode-off state for whatever runs next
+
 	function getState() {
 		return browser.executeObsidian(({ app, obsidian }) => {
 			const view = app.workspace.getActiveViewOfType(obsidian.MarkdownView)!

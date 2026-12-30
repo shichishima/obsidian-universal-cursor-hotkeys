@@ -1,6 +1,6 @@
 import { browser, expect } from '@wdio/globals'
-import { describe, it } from 'mocha'
-import { openFixtureAndGetContentStart, enableVimMode, waitForInTableCell } from '../helpers'
+import { describe, it, after } from 'mocha'
+import { openFixtureAndGetContentStart, enableVimMode, disableVimMode, waitForInTableCell } from '../helpers'
 
 // Priority-1 Vim motion coverage: j/k, gj/gk, gg/G, $ sticky goal — all scoped
 // to table-crossing/table-cell behavior, since outside tables these are
@@ -21,6 +21,8 @@ import { openFixtureAndGetContentStart, enableVimMode, waitForInTableCell } from
 // to enter in the first place." Every fixture in this suite keeps that
 // blank line deliberately.
 describe('Vim motions: j/k, gj/gk, gg/G, $ sticky (table-crossing)', function () {
+	after(disableVimMode) // restore the vault's default Vim-mode-off state for whatever runs next
+
 	function getState() {
 		return browser.executeObsidian(({ app, obsidian }) => {
 			const view = app.workspace.getActiveViewOfType(obsidian.MarkdownView)!
