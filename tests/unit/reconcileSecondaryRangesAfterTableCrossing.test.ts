@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { EditorSelection } from '@codemirror/state'
 
 vi.mock('@codemirror/language', () => ({
@@ -181,11 +181,21 @@ describe('moveCursorDown wrapper — reconciles secondary ranges after the move'
 		plugin.moveCursorDownInTable = vi.fn()
 		plugin.reconcileSecondaryRangesAfterTableCrossing = vi.fn()
 		const editor: any = { inTableCell: true, getCursor: vi.fn().mockReturnValue({ line: 0, ch: 0 }) }
+		// hasActiveMulticellSelection (checked unconditionally whenever
+		// editor.inTableCell) reads the global activeDocument -- stubbed
+		// here to report no multi-cell selection, so control falls through
+		// to the ordinary moveCursorDownImpl -> moveCursorDownInTable path
+		// this test is actually about.
+		vi.stubGlobal('activeDocument', { querySelectorAll: vi.fn().mockReturnValue([]) })
 
 		plugin.moveCursorDown(editor)
 
 		expect(plugin.moveCursorDownInTable).toHaveBeenCalledWith(editor)
 		expect(plugin.reconcileSecondaryRangesAfterTableCrossing).not.toHaveBeenCalled()
+	})
+
+	afterEach(() => {
+		vi.unstubAllGlobals()
 	})
 })
 

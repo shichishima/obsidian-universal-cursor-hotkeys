@@ -18,12 +18,14 @@ import UniversalCursorHotkeysPlugin from '../../src/main.ts'
 
 function makePlugin() {
 	const plugin: any = Object.create(UniversalCursorHotkeysPlugin.prototype)
-	// getFirstBodyLine (called unconditionally by moveCursorUpImpl) checks
-	// for an active MarkdownView first; none of this file's scenarios are
-	// about frontmatter detection, so reporting "no view" here is enough
-	// to fall through to its no-frontmatter default (see the cm.state.field
-	// mock in makeEditor below for the rest of that fallthrough).
-	plugin.app = { workspace: { getActiveViewOfType: vi.fn().mockReturnValue(null) } }
+	// getFirstBodyLine is called unconditionally by moveCursorUpImpl, but
+	// none of this file's scenarios are about frontmatter/first-body-line
+	// detection -- stub it directly (same convention as the other
+	// out-of-scope private helpers below) rather than reaching through
+	// app.workspace/cm.state.field, which would exercise a specific real
+	// internal branch (the no-MarkdownView/Canvas fallback) that isn't
+	// actually representative of a normal note-editing session.
+	plugin.getFirstBodyLine    = vi.fn().mockReturnValue(0)
 	plugin.isLivePreviewMode    = vi.fn().mockReturnValue(true)
 	plugin.isPositionInTable    = vi.fn().mockReturnValue(false)
 	plugin.moveCursorUpInTable  = vi.fn()
@@ -54,14 +56,10 @@ function makeEditor(lines: string[], line: number, ch: number) {
 			// moveCursorUp/Down's own wrappers) short-circuit on
 			// ranges.length <= 1, so this file's single-cursor scenarios never
 			// touch anything beyond this array's length.
-			// field() backs getFirstBodyLine's no-MarkdownView fallthrough
-			// (editorLivePreviewField lookup) -- undefined here means "not
-			// a live-preview CM6 field in this fixture," which correctly
-			// short-circuits getFirstBodyLine to its no-frontmatter 0.
 			// coordsAtPos returning null short-circuits the goal-column
 			// preservation's own `if (beforeCoords)` branch below it.
 			cm: {
-				state: { selection: { ranges: [{ head: 0 }] }, field: vi.fn().mockReturnValue(undefined) },
+				state: { selection: { ranges: [{ head: 0 }] } },
 				coordsAtPos: vi.fn().mockReturnValue(null),
 			},
 		},
