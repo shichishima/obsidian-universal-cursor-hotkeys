@@ -98,6 +98,7 @@ describe('killRegion', () => {
 		plugin.isKillChaining    = false
 		plugin.isDispatchingKill = false
 		plugin.killCache         = ''
+		plugin.killRing          = []
 
 		plugin.isLivePreviewMode = vi.fn().mockReturnValue(false)
 
