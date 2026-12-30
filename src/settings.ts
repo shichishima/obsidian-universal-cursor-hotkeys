@@ -1211,7 +1211,7 @@ export class UniversalCursorHotkeysSettingTab extends PluginSettingTab {
 		const headerRow = contentTbody.createEl('tr');
 		headerRow.addClass('uch-row-thick');
 		for (const [i, h] of (['Command', 'Recommended Hotkey', 'Current Hotkey', 'Status', '▶'] as const).entries()) {
-			const td = headerRow.createEl('td', { text: h });
+			const td = headerRow.createEl('th', { text: h });
 			if (i === 4) {
 				td.addClass('uch-col-header', 'uch-col-header-action');
 				td.title = 'Toggle individual controls';
@@ -1382,7 +1382,7 @@ export class UniversalCursorHotkeysSettingTab extends PluginSettingTab {
 		const headerRow = contentTbody.createEl('tr');
 		headerRow.addClass('uch-row-thick');
 		for (const [i, h] of (['Command', 'Recommended Hotkey', 'Current Hotkey', 'Status', '▶'] as const).entries()) {
-			const td = headerRow.createEl('td', { text: h });
+			const td = headerRow.createEl('th', { text: h });
 			if (i === 4) {
 				td.addClass('uch-col-header', 'uch-col-header-action');
 				td.title = 'Toggle individual controls';
@@ -1667,7 +1667,7 @@ export class UniversalCursorHotkeysSettingTab extends PluginSettingTab {
 		const dispHeaderRow = dispTbody.createEl('tr');
 		dispHeaderRow.addClass('uch-row-thick');
 		for (const [i, h] of (['Command', '', 'Hotkey', 'Displaced by', ''] as const).entries()) {
-			const td = dispHeaderRow.createEl('td', { text: h, cls: 'uch-col-header' });
+			const td = dispHeaderRow.createEl('th', { text: h, cls: 'uch-col-header' });
 			if (i === 0) td.addClass('uch-col-header-first');
 		}
 
