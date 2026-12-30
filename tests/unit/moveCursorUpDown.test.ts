@@ -18,6 +18,14 @@ import UniversalCursorHotkeysPlugin from '../../src/main.ts'
 
 function makePlugin() {
 	const plugin: any = Object.create(UniversalCursorHotkeysPlugin.prototype)
+	// getFirstBodyLine is called unconditionally by moveCursorUpImpl, but
+	// none of this file's scenarios are about frontmatter/first-body-line
+	// detection -- stub it directly (same convention as the other
+	// out-of-scope private helpers below) rather than reaching through
+	// app.workspace/cm.state.field, which would exercise a specific real
+	// internal branch (the no-MarkdownView/Canvas fallback) that isn't
+	// actually representative of a normal note-editing session.
+	plugin.getFirstBodyLine    = vi.fn().mockReturnValue(0)
 	plugin.isLivePreviewMode    = vi.fn().mockReturnValue(true)
 	plugin.isPositionInTable    = vi.fn().mockReturnValue(false)
 	plugin.moveCursorUpInTable  = vi.fn()
@@ -38,12 +46,22 @@ function makeEditor(lines: string[], line: number, ch: number) {
 			lineCount: vi.fn().mockReturnValue(lines.length),
 			setCursor,
 			exec,
+			// posToOffset is only reached when cursor.line === firstBodyLine
+			// (the "cursor already on the first body line" goal-column-
+			// preservation branch) -- a plain stub is enough since this
+			// file's scenarios aren't testing that preservation itself.
+			posToOffset: vi.fn().mockReturnValue(0),
 			// Single-range selection: reconcileSecondaryRangesAfterTableCrossing/
 			// dropSecondariesAboutToCrossTableBoundary (called by
 			// moveCursorUp/Down's own wrappers) short-circuit on
 			// ranges.length <= 1, so this file's single-cursor scenarios never
 			// touch anything beyond this array's length.
-			cm: { state: { selection: { ranges: [{ head: 0 }] } } },
+			// coordsAtPos returning null short-circuits the goal-column
+			// preservation's own `if (beforeCoords)` branch below it.
+			cm: {
+				state: { selection: { ranges: [{ head: 0 }] } },
+				coordsAtPos: vi.fn().mockReturnValue(null),
+			},
 		},
 		setCursor,
 		exec,

@@ -9,8 +9,10 @@ import UniversalCursorHotkeysPlugin from '../../src/main.ts'
 
 // Copy Region (Alt-W) — the non-destructive sibling of Kill Region, sharing
 // its per-range validation (isValidRegionRangeOuter) and multi-cursor
-// looping, but never dispatching any change. Structured to mirror
-// killRegion.test.ts, minus the deletion-dispatch assertions.
+// looping, but never dispatching a document CONTENT change (it still
+// dispatches a selection-only collapse via collapseActiveSelectionToHead).
+// Structured to mirror killRegion.test.ts, minus the deletion-dispatch
+// assertions.
 
 function makeMultiSelectionPlainEditor(
 	lines: string[],
@@ -70,6 +72,7 @@ describe('copyRegion', () => {
 		plugin.isKillChaining    = false
 		plugin.isDispatchingKill = false
 		plugin.killCache         = ''
+		plugin.killRing          = []
 
 		plugin.isLivePreviewMode = vi.fn().mockReturnValue(false)
 
@@ -97,10 +100,13 @@ describe('copyRegion', () => {
 			expect(plugin.killCache).toBe('')
 		})
 
-		it('never dispatches a change', () => {
+		it('collapses the selection but never dispatches a content change', () => {
 			const editor = makeMultiSelectionPlainEditor(['hello world'], [{ from: { line: 0, ch: 0 }, to: { line: 0, ch: 5 } }], 0)
 			plugin.copyRegion(editor)
-			expect(editor.cm.dispatch).not.toHaveBeenCalled()
+			expect(editor.cm.dispatch).toHaveBeenCalledWith({
+				selection: EditorSelection.create([EditorSelection.cursor(5)], 0),
+				userEvent: 'select.uch',
+			})
 		})
 
 		it('stores raw selected text in killCache without normalization (plain text)', () => {
@@ -151,7 +157,10 @@ describe('copyRegion', () => {
 				)
 				plugin.copyRegion(editor)
 				expect(plugin.killCache).toBe('foo\nbaz')
-				expect(editor.cm.dispatch).not.toHaveBeenCalled()
+				expect(editor.cm.dispatch).toHaveBeenCalledWith({
+					selection: EditorSelection.create([EditorSelection.cursor(3), EditorSelection.cursor(1003)], 0),
+					userEvent: 'select.uch',
+				})
 			})
 
 			it('a secondary selection crossing a Source Mode table boundary is excluded; primary still copied', () => {
@@ -190,11 +199,14 @@ describe('copyRegion', () => {
 			expect(() => plugin.copyRegion(editor)).not.toThrow()
 		})
 
-		it('copies the selected range within the cell, never dispatching', () => {
+		it('collapses the selection within the cell but never dispatches a content change', () => {
 			const editor = makeMultiSelectionLPEditor('hello world', [{ from: 2, to: 7 }], 0)
 			plugin.copyRegion(editor)
 			expect(plugin.killCache).toBe('llo w')
-			expect(editor._innerDispatch).not.toHaveBeenCalled()
+			expect(editor._innerDispatch).toHaveBeenCalledWith({
+				selection: EditorSelection.create([EditorSelection.cursor(7)], 0),
+				userEvent: 'select.uch',
+			})
 		})
 
 		it('writes killCache to clipboard', () => {

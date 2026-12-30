@@ -58,6 +58,12 @@ function makeMultiSelectionPlainEditor(
 			state: {
 				selection,
 				changes: (spec: any) => ChangeSet.of(spec, totalLength),
+				// yankOuter's own yankPopState snapshot reads doc.toString()
+				// unconditionally (Yank-pop, b257642) -- a real Text (not a
+				// stub) matches makeMultiSelectionLPEditor's own doc field
+				// below, and keeps this value correct across the dispatches
+				// under test without needing manual upkeep.
+				doc: Text.of(buf),
 			},
 			dispatch: vi.fn(),
 			scrollDOM: { scrollTop: 0 },
