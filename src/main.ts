@@ -1015,6 +1015,15 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				editor: editor => { if (this.isComposing(editor)) return; this.deleteChar(editor); },
 			},
 			'transpose-chars': {
+				// See propertyKeyTransposeChars's own comment for why this is
+				// a brand-new implementation, not a reuse of transposeChars
+				// above -- one shared function works for both surfaces here,
+				// same as propertyKeySelectAll above (a plainInput's lack of
+				// any \n just makes plainTextareaLineBounds return the whole
+				// value as "the line", same as the CM6 version's own single-
+				// line case).
+				plainTextarea: el => this.propertyKeyTransposeChars(el as HTMLTextAreaElement),
+				plainInput: el => this.propertyKeyTransposeChars(el as HTMLInputElement),
 				editor: editor => { if (this.isComposing(editor)) return; this.transposeChars(editor); },
 			},
 			'undo': {
@@ -1132,12 +1141,24 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				editor: editor => { if (this.isComposing(editor)) return; this.killWord(editor, true); },
 			},
 			'uppercase-word': {
+				// See propertyKeyTransformWord's own comment for why this is a
+				// brand-new implementation, not a reuse of transformWord above.
+				plainTextarea: el => this.propertyKeyTransformWord(el as HTMLTextAreaElement, s => s.toUpperCase()),
+				plainInput: el => this.propertyKeyTransformWord(el as HTMLInputElement, s => s.toUpperCase()),
 				editor: editor => { if (this.isComposing(editor)) return; this.transformWord(editor, s => s.toUpperCase()); },
 			},
 			'lowercase-word': {
+				// See uppercase-word's own identical plainTextarea/plainInput
+				// cells above.
+				plainTextarea: el => this.propertyKeyTransformWord(el as HTMLTextAreaElement, s => s.toLowerCase()),
+				plainInput: el => this.propertyKeyTransformWord(el as HTMLInputElement, s => s.toLowerCase()),
 				editor: editor => { if (this.isComposing(editor)) return; this.transformWord(editor, s => s.toLowerCase()); },
 			},
 			'capitalize-word': {
+				// See uppercase-word's own identical plainTextarea/plainInput
+				// cells above.
+				plainTextarea: el => this.propertyKeyTransformWord(el as HTMLTextAreaElement, s => universalCursorHotkeysPlugin.capitalizeText(s)),
+				plainInput: el => this.propertyKeyTransformWord(el as HTMLInputElement, s => universalCursorHotkeysPlugin.capitalizeText(s)),
 				editor: editor => { if (this.isComposing(editor)) return; this.transformWord(editor, s => universalCursorHotkeysPlugin.capitalizeText(s)); },
 			},
 			'yank': {
@@ -3034,6 +3055,113 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		this.isKillChaining = false;
 		el.select();
 		this.markActive = true;
+	}
+
+	// Ctrl-T for a generic plainTextarea/plainInput — a brand-new, self-
+	// contained implementation operating on a plain string + offsets,
+	// NOT a reuse/generalization of resolveTransposeCharsRangeInView
+	// above (that function is coupled to a real CM6 EditorView's own
+	// line/doc model, not directly reusable here). Mirrors its exact
+	// algorithm and edge cases though (end-of-line swaps the line's own
+	// last two clusters rather than crossing into the next line; a
+	// non-first line's own start swaps with the previous line's own
+	// \n instead; absolute document start is a no-op), scoped to this
+	// plugin's own logical (\n-delimited) line concept via
+	// plainTextareaLineBounds — same scoping plainTextareaKillLine
+	// already uses. For a plainInput there is never a \n, so the
+	// "line" is always the whole value, same as the CM6 version's
+	// single-line case. findClusterBreak is a pure string function (no
+	// EditorState needed), so it's reused as-is for surrogate-pair/
+	// grapheme safety without any custom Unicode logic of its own.
+	private resolvePlainTextTransposeCharsRange(value: string, pos: number):
+			{ kind: 'noop' } | { kind: 'found'; from: number; to: number; insert: string } {
+		const { start, end } = this.plainTextareaLineBounds(value, pos);
+		if (pos === end) {
+			const text = value.slice(start, end);
+			const localMid = findClusterBreak(text, text.length, false);
+			const localFrom = findClusterBreak(text, localMid, false);
+			if (localFrom === localMid) return { kind: 'noop' }; // fewer than two clusters
+			const insert = text.slice(localMid) + text.slice(localFrom, localMid);
+			return { kind: 'found', from: start + localFrom, to: end, insert };
+		}
+		if (pos === 0) return { kind: 'noop' }; // absolute value start, nothing before
+		const lineText = value.slice(start, end);
+		const localPos = pos - start;
+		const from = pos === start ? pos - 1 : findClusterBreak(lineText, localPos, false) + start;
+		const to = findClusterBreak(lineText, localPos, true) + start;
+		const insert = value.slice(pos, to) + value.slice(from, pos);
+		return { kind: 'found', from, to, insert };
+	}
+
+	// execCommandCompat('insertText', ...) replaces the selection it's
+	// given and leaves the native caret at the end of the inserted text
+	// -- since `insert` is always exactly (to - from) long (a pure
+	// swap, never a length change), that's already `to`, matching
+	// real Ctrl-T's own resulting caret position with no extra
+	// setSelectionRange call needed (same reliance on execCommand's
+	// own native placement propertyKeyYank above already uses).
+	private propertyKeyTransposeChars(el: TextEditableElement) {
+		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.plainTextareaGoalColumn = null;
+		this.isKillChaining = false;
+		this.markActive = false;
+		const result = this.resolvePlainTextTransposeCharsRange(el.value, this.propertyKeyCaret(el));
+		if (result.kind === 'noop') return;
+		el.setSelectionRange(result.from, result.to);
+		execCommandCompat(el.ownerDocument, 'insertText', result.insert);
+	}
+
+	// Pure (no dispatch): forward-only word search across el.value's own
+	// logical (\n-delimited) lines -- same role as
+	// findWordTargetPlainTextForTransform above, reusing the identical
+	// findWordSpanOnLine primitive, but walking plainTextareaLineBounds
+	// instead of an Editor's own line model (this file's established
+	// generic-surface substitute, same one plainTextareaKillLine/
+	// propertyKeyMoveWord already use).
+	private findWordTargetInPlainTextValue(value: string, from: number): { kind: 'noMove' } | { kind: 'found'; from: number; to: number } {
+		let pos = from;
+		for (;;) {
+			const { start, end } = this.plainTextareaLineBounds(value, pos);
+			const span = findWordSpanOnLine(value.slice(start, end), pos - start, true);
+			if (span) return { kind: 'found', from: start + span.from, to: start + span.to };
+			if (end >= value.length) return { kind: 'noMove' }; // no more lines
+			pos = end + 1; // skip the \n, continue searching on the next logical line
+		}
+	}
+
+	// Alt-U/L/C for a generic plainTextarea/plainInput -- a brand-new
+	// implementation (not a reuse of transformWord above, which is
+	// coupled to a real CM6 EditorView/Selection), but the exact same
+	// DWIM (do-what-i-mean) rule: a non-empty selection transforms that
+	// whole span verbatim; an empty selection instead transforms the
+	// next word found by searching forward from the caret
+	// (findWordTargetInPlainTextValue above) -- same real-Emacs
+	// divergence transformWord's own comment documents (the whole word,
+	// not point-to-end). One shared function serves uppercase/
+	// lowercase/capitalize-word, parameterized by `transform`, mirroring
+	// transformWord's own single-dispatcher shape. Assumes the
+	// transform never changes the span's own length (same assumption
+	// transformWordOrSelectionNonTable's own comment makes) -- execCommand's
+	// native end-of-insertion caret placement then already matches the
+	// original span's own `to`, no extra setSelectionRange call needed
+	// (same reliance propertyKeyTransposeChars above already uses).
+	private propertyKeyTransformWord(el: TextEditableElement, transform: (s: string) => string) {
+		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.plainTextareaGoalColumn = null;
+		this.isKillChaining = false;
+		this.markActive = false;
+		const start = el.selectionStart ?? 0;
+		const end = el.selectionEnd ?? 0;
+		let from: number, to: number;
+		if (start !== end) {
+			from = start; to = end;
+		} else {
+			const wordResult = this.findWordTargetInPlainTextValue(el.value, start);
+			if (wordResult.kind === 'noMove') return;
+			from = wordResult.from; to = wordResult.to;
+		}
+		el.setSelectionRange(from, to);
+		execCommandCompat(el.ownerDocument, 'insertText', transform(el.value.slice(from, to)));
 	}
 
 	// Ctrl-G: clears markActive and collapses to the current caret — the
