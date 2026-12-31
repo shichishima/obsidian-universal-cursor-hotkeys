@@ -955,6 +955,9 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// See BASES_NON_TABLE_CONTAINER_SELECTOR's own comment -- same
 				// host-corruption class, same fix, on Bases' other 3 views.
 				basesNonTableContainer: false,
+				// titleMoveToBoundary is title's own whole-value equivalent
+				// (NOT titleMoveToLineBoundary -- that one's visual-line
+				// escalation is Home/End-only, see its own comment).
 				// propertyKeyMoveToLineBoundary already operates on the WHOLE
 				// value (el.value.length/0), not on any per-line concept --
 				// exactly "jump to buffer start/end" for a plainTextarea too,
@@ -962,6 +965,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// comment). For plainInput this coincides with cursor-home,
 				// same as propertyKey/plainInput's own cursor-home cell
 				// above -- harmless, wired for consistency.
+				title: el => this.titleMoveToBoundary(el, false),
+				propertyText: el => this.titleMoveToBoundary(el, false),
+				propertyMultiInput: el => this.titleMoveToBoundary(el, false),
+				propertyKey: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, false),
 				plainTextarea: el => this.propertyKeyMoveToLineBoundary(el as HTMLTextAreaElement, false),
 				plainInput: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, false),
 				editor: editor => { if (this.isComposing(editor)) return; this.jumpToBufferEdge(editor, false); },
@@ -971,8 +978,13 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// basesNonTableContainer cells above.
 				basesTableContainer: false,
 				basesNonTableContainer: false,
-				// See cursor-top's own identical plainTextarea/plainInput
+				// See cursor-top's own identical title/propertyText/
+				// propertyMultiInput/propertyKey/plainTextarea/plainInput
 				// cells above.
+				title: el => this.titleMoveToBoundary(el, true),
+				propertyText: el => this.titleMoveToBoundary(el, true),
+				propertyMultiInput: el => this.titleMoveToBoundary(el, true),
+				propertyKey: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, true),
 				plainTextarea: el => this.propertyKeyMoveToLineBoundary(el as HTMLTextAreaElement, true),
 				plainInput: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, true),
 				editor: editor => { if (this.isComposing(editor)) return; this.jumpToBufferEdge(editor, true); },
@@ -1000,6 +1012,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorWord(editor, false); },
 			},
 			'select-all': {
+				title: el => this.titleSelectAll(el),
+				propertyText: el => this.titleSelectAll(el),
+				propertyMultiInput: el => this.titleSelectAll(el),
+				propertyKey: el => this.propertyKeySelectAll(el as HTMLInputElement),
 				plainTextarea: el => this.propertyKeySelectAll(el as HTMLTextAreaElement),
 				plainInput: el => this.propertyKeySelectAll(el as HTMLInputElement),
 				editor: editor => { if (this.isComposing(editor)) return; this.selectAll(editor); },
@@ -1015,6 +1031,13 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				editor: editor => { if (this.isComposing(editor)) return; this.deleteChar(editor); },
 			},
 			'transpose-chars': {
+				// titleTransposeChars is a separate, contenteditable-Selection-
+				// based implementation (see its own comment) -- the flat-text
+				// assumption titleKillLine/titleKillWord already rely on.
+				title: el => this.titleTransposeChars(el),
+				propertyText: el => this.titleTransposeChars(el),
+				propertyMultiInput: el => this.titleTransposeChars(el),
+				propertyKey: el => this.propertyKeyTransposeChars(el as HTMLInputElement),
 				// See propertyKeyTransposeChars's own comment for why this is
 				// a brand-new implementation, not a reuse of transposeChars
 				// above -- one shared function works for both surfaces here,
@@ -1141,6 +1164,14 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				editor: editor => { if (this.isComposing(editor)) return; this.killWord(editor, true); },
 			},
 			'uppercase-word': {
+				// titleTransformWord is a separate, contenteditable-Selection-
+				// based implementation (see its own comment), one shared
+				// function serving all 3 commands here same as
+				// propertyKeyTransformWord does below.
+				title: el => this.titleTransformWord(el, s => s.toUpperCase()),
+				propertyText: el => this.titleTransformWord(el, s => s.toUpperCase()),
+				propertyMultiInput: el => this.titleTransformWord(el, s => s.toUpperCase()),
+				propertyKey: el => this.propertyKeyTransformWord(el as HTMLInputElement, s => s.toUpperCase()),
 				// See propertyKeyTransformWord's own comment for why this is a
 				// brand-new implementation, not a reuse of transformWord above.
 				plainTextarea: el => this.propertyKeyTransformWord(el as HTMLTextAreaElement, s => s.toUpperCase()),
@@ -1148,15 +1179,25 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				editor: editor => { if (this.isComposing(editor)) return; this.transformWord(editor, s => s.toUpperCase()); },
 			},
 			'lowercase-word': {
-				// See uppercase-word's own identical plainTextarea/plainInput
+				// See uppercase-word's own identical title/propertyText/
+				// propertyMultiInput/propertyKey/plainTextarea/plainInput
 				// cells above.
+				title: el => this.titleTransformWord(el, s => s.toLowerCase()),
+				propertyText: el => this.titleTransformWord(el, s => s.toLowerCase()),
+				propertyMultiInput: el => this.titleTransformWord(el, s => s.toLowerCase()),
+				propertyKey: el => this.propertyKeyTransformWord(el as HTMLInputElement, s => s.toLowerCase()),
 				plainTextarea: el => this.propertyKeyTransformWord(el as HTMLTextAreaElement, s => s.toLowerCase()),
 				plainInput: el => this.propertyKeyTransformWord(el as HTMLInputElement, s => s.toLowerCase()),
 				editor: editor => { if (this.isComposing(editor)) return; this.transformWord(editor, s => s.toLowerCase()); },
 			},
 			'capitalize-word': {
-				// See uppercase-word's own identical plainTextarea/plainInput
+				// See uppercase-word's own identical title/propertyText/
+				// propertyMultiInput/propertyKey/plainTextarea/plainInput
 				// cells above.
+				title: el => this.titleTransformWord(el, s => universalCursorHotkeysPlugin.capitalizeText(s)),
+				propertyText: el => this.titleTransformWord(el, s => universalCursorHotkeysPlugin.capitalizeText(s)),
+				propertyMultiInput: el => this.titleTransformWord(el, s => universalCursorHotkeysPlugin.capitalizeText(s)),
+				propertyKey: el => this.propertyKeyTransformWord(el as HTMLInputElement, s => universalCursorHotkeysPlugin.capitalizeText(s)),
 				plainTextarea: el => this.propertyKeyTransformWord(el as HTMLTextAreaElement, s => universalCursorHotkeysPlugin.capitalizeText(s)),
 				plainInput: el => this.propertyKeyTransformWord(el as HTMLInputElement, s => universalCursorHotkeysPlugin.capitalizeText(s)),
 				editor: editor => { if (this.isComposing(editor)) return; this.transformWord(editor, s => universalCursorHotkeysPlugin.capitalizeText(s)); },
@@ -2461,6 +2502,125 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 			if (sel.isCollapsed) return; // already at the title's own end
 		}
 		execCommandCompat(doc, 'delete');
+	}
+
+	// Alt-</Alt-> (cursor-top/cursor-bottom) in the title/propertyText/
+	// propertyMultiInput: these are always logically flat text (same
+	// assumption titleKillLine/titleKillWord already rely on), so "top"/
+	// "bottom of buffer" is simply this field's own absolute start/end —
+	// deliberately NOT visual-line-aware the way titleMoveToLineBoundary's
+	// Home/End escalation is (that's Home/End-only, see its own comment);
+	// M-</M-> always jumps straight to the absolute edge, mirroring
+	// propertyKeyMoveToLineBoundary's own reuse for plainTextarea/
+	// plainInput's cursor-top/bottom. 'forward'/'backward' direction
+	// (not 'left'/'right') matches titleMoveToLineBoundary's own
+	// 'documentboundary' call exactly.
+	private titleMoveToBoundary(titleEl: HTMLElement, forward: boolean) {
+		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.titleGoalX = null; // horizontal-intent move, not a vertical-goal continuation
+		this.isKillChaining = false;
+		const sel = titleEl.ownerDocument.getSelection();
+		if (!sel) return;
+		sel.modify(this.markActive ? 'extend' : 'move', forward ? 'forward' : 'backward', 'documentboundary');
+	}
+
+	// Mod-A in the title/propertyText/propertyMultiInput: selects this
+	// field's entire content, the Selection-API equivalent of
+	// propertyKeySelectAll's el.select(). selectAllChildren anchors on
+	// titleEl itself rather than a Text node — harmless here since
+	// select-all's job is "select everything," never the precise
+	// collapse-to-offset titleMoveToLineBoundary's own comment warns
+	// against.
+	private titleSelectAll(titleEl: HTMLElement) {
+		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.isKillChaining = false;
+		const sel = titleEl.ownerDocument.getSelection();
+		if (!sel) return;
+		sel.selectAllChildren(titleEl);
+		this.markActive = true;
+	}
+
+	// Ctrl-T's own flat-text math for the title/propertyText/
+	// propertyMultiInput — the exact same algorithm
+	// resolvePlainTextTransposeCharsRange uses, with start/end fixed at
+	// 0/text.length since these fields have no embedded-\n "logical
+	// line" concept at all (every character is on the one line).
+	private resolveTitleTransposeCharsRange(text: string, pos: number):
+			{ kind: 'noop' } | { kind: 'found'; from: number; to: number; insert: string } {
+		if (pos === text.length) {
+			const localMid = findClusterBreak(text, text.length, false);
+			const localFrom = findClusterBreak(text, localMid, false);
+			if (localFrom === localMid) return { kind: 'noop' }; // fewer than two clusters
+			const insert = text.slice(localMid) + text.slice(localFrom, localMid);
+			return { kind: 'found', from: localMid, to: text.length, insert };
+		}
+		if (pos === 0) return { kind: 'noop' }; // absolute start, nothing before
+		const from = findClusterBreak(text, pos, false);
+		const to = findClusterBreak(text, pos, true);
+		const insert = text.slice(pos, to) + text.slice(from, pos);
+		return { kind: 'found', from, to, insert };
+	}
+
+	// Ctrl-T in the title/propertyText/propertyMultiInput: collapses any
+	// active selection to point first (same convention titleKillLine/
+	// titleKillWord use), then swaps clusters via
+	// resolveTitleTransposeCharsRange above, same undo-stack-integrated
+	// execCommandCompat('insertText', ...) + native end-of-insertion
+	// caret placement propertyKeyTransposeChars already relies on.
+	private titleTransposeChars(titleEl: HTMLElement) {
+		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.isKillChaining = false;
+		this.markActive = false;
+		const doc = titleEl.ownerDocument;
+		const sel = doc.getSelection();
+		if (!sel || sel.rangeCount === 0 || !sel.focusNode) return;
+		sel.collapse(sel.focusNode, sel.focusOffset);
+		const container = sel.focusNode;
+		if (container.nodeType !== Node.TEXT_NODE) return; // defensive: these fields are always flat text
+		const text = (container as Text).data;
+		const result = this.resolveTitleTransposeCharsRange(text, sel.focusOffset);
+		if (result.kind === 'noop') return;
+		const range = doc.createRange();
+		range.setStart(container, result.from);
+		range.setEnd(container, result.to);
+		sel.removeAllRanges();
+		sel.addRange(range);
+		execCommandCompat(doc, 'insertText', result.insert);
+	}
+
+	// Alt-U/L/C in the title/propertyText/propertyMultiInput: same DWIM
+	// convention as propertyKeyTransformWord — a non-empty selection
+	// transforms that whole span verbatim; a collapsed caret instead
+	// searches forward via findWordSpanOnLine, the same primitive
+	// propertyKeyTransformWord uses (deliberately NOT native
+	// Selection.modify('word', ...), which only extends to a word's own
+	// end and would miss the portion of a mid-word caret's own word that
+	// comes before it).
+	private titleTransformWord(titleEl: HTMLElement, transform: (s: string) => string) {
+		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.isKillChaining = false;
+		this.markActive = false;
+		const doc = titleEl.ownerDocument;
+		const sel = doc.getSelection();
+		if (!sel || sel.rangeCount === 0) return;
+		if (!sel.isCollapsed) {
+			const text = sel.toString();
+			if (text === '') return;
+			execCommandCompat(doc, 'insertText', transform(text));
+			return;
+		}
+		if (!sel.focusNode) return;
+		const container = sel.focusNode;
+		if (container.nodeType !== Node.TEXT_NODE) return; // defensive: these fields are always flat text
+		const value = (container as Text).data;
+		const span = findWordSpanOnLine(value, sel.focusOffset, true);
+		if (!span) return; // no word left forward -- no-op
+		const range = doc.createRange();
+		range.setStart(container, span.from);
+		range.setEnd(container, span.to);
+		sel.removeAllRanges();
+		sel.addRange(range);
+		execCommandCompat(doc, 'insertText', transform(value.slice(span.from, span.to)));
 	}
 
 	// Ctrl-/ / Redo's own binding, when focus is in the title, a
