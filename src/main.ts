@@ -1113,12 +1113,6 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				plainInput: el => void this.propertyKeyYank(el as HTMLInputElement),
 				editor: editor => { if (this.isComposing(editor)) return; void this.yank(editor); },
 			},
-			// M-y: CM6 (body/table-cell), title, property-text/multiInput/key,
-			// and pill-continuation are all supported; plainTextarea/plainInput
-			// are NOT yet wired up here (yank-pop was built independently of
-			// the ② generalization, on develop, after feat/checkcallback-
-			// surface-matrix had already branched off) -- a known gap, not a
-			// regression introduced by this merge.
 			'yank-pop': {
 				...ANY_ITEM_SELECTION_NOOP,
 				title: el => this.titleYankPop(el),
@@ -1133,6 +1127,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 					else this.titleYankPop(el);
 				},
 				propertyKey: el => this.propertyKeyYankPop(el as HTMLInputElement),
+				// Default stripNewlines=true -- a plain <input> is single-line,
+				// same reason the 'yank' cell above doesn't pass false either.
+				plainTextarea: el => this.propertyKeyYankPop(el as HTMLTextAreaElement, false),
+				plainInput: el => this.propertyKeyYankPop(el as HTMLInputElement),
 				// A pill ITSELF is never the active element right after a
 				// pill-yank (see propertyMultiInput's own comment above) --
 				// nothing to continue here, unlike ANY_ITEM_SELECTION_NOOP's
@@ -2505,7 +2503,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// describes, right after a dispatch, for the NEXT M-y press to
 	// compare against.
 	private captureYankPopDomState(el: HTMLElement, ringIndex: number): { el: HTMLElement; focusNode: Node | null; focusOffset: number; text: string; ringIndex: number } {
-		if (el.instanceOf(HTMLInputElement)) {
+		if (el.instanceOf(HTMLInputElement) || el.instanceOf(HTMLTextAreaElement)) {
 			return { el, focusNode: null, focusOffset: el.selectionStart ?? 0, text: el.value, ringIndex };
 		}
 		const sel = el.ownerDocument.getSelection();
@@ -3100,9 +3098,11 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		this.yankPopDomState = this.captureYankPopDomState(el, 0);
 	}
 
-	// M-y for the property NAME field (plain <input>) -- see
-	// titleYankPop's own comment for the shared design.
-	private propertyKeyYankPop(el: HTMLInputElement) {
+	// M-y for the property NAME field (plain <input>) and, with
+	// stripNewlines=false, a generic plainTextarea -- see titleYankPop's
+	// own comment for the shared design. Default stripNewlines=true
+	// matches propertyKeyYank's own default, same single-line reasoning.
+	private propertyKeyYankPop(el: TextEditableElement, stripNewlines = true) {
 		const current = this.captureYankPopDomState(el, -1);
 		if (!this.yankPopDomState || this.yankPopDomState.el !== current.el ||
 			this.yankPopDomState.focusOffset !== current.focusOffset ||
@@ -3115,7 +3115,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		this.isKillChaining = false;
 
 		const ringIndex = (this.yankPopDomState.ringIndex + 1) % this.killRing.length;
-		const text = this.killRing[ringIndex].replace(/\n/g, '');
+		const raw = this.killRing[ringIndex];
+		const text = stripNewlines ? raw.replace(/\n/g, '') : raw;
 		if (text) execCommandCompat(doc, 'insertText', text);
 		this.yankPopDomState = this.captureYankPopDomState(el, ringIndex);
 	}

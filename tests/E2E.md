@@ -5671,31 +5671,31 @@ baseline, unaffected).
 
 ## 2026-12-31: plainTextareaGoalColumn went stale across a bare ArrowLeft/Right or a mouse click
 
-User-reported bug, found while investigating a separate (still
-unreproduced) report about Ctrl-N/P vs bare Up/Down column handling:
-"(1) Ctrl-N/P vertically, (2) Ctrl-B/F horizontally, (3) bare Up/Down
-vertically again -- step (3) lands on step (1)'s own column, not the
-actual current one." That specific 3-step repro never reproduced on
-demand (tried against both a bare injected `<textarea>` and a real
-Excalidraw widget, Key Upgrades on and off for Up/Down) -- `Ctrl-B/F`
-(via `propertyKeyMoveChar`) already explicitly resets
+Found while investigating a separate (still unreproduced) report
+about Ctrl-N/P vs bare Up/Down column handling: "(1) Ctrl-N/P
+vertically, (2) Ctrl-B/F horizontally, (3) bare Up/Down vertically
+again -- step (3) lands on step (1)'s own column, not the actual
+current one." That specific 3-step repro never reproduced on demand
+(tried against both a bare injected `<textarea>` and a real Excalidraw
+widget, Key Upgrades on and off for Up/Down) -- `Ctrl-B/F` (via
+`propertyKeyMoveChar`) already explicitly resets
 `plainTextareaGoalColumn = null` on every press, so that specific
 sequence should always self-heal.
 
 Instrumented with temporary `console.log('[UCH-plaintextarea-debug]
 ...')` lines (raw keydown + `plainTextareaMoveLine` entry/exit +
-`propertyKeyMoveChar` entry) and asked the user to trigger it
-naturally while using Excalidraw, rather than keep guessing at a
-scripted repro. The captured log revealed the REAL sequence: Ctrl-P
-(goalColumn persists as 0) -> a **bare native `ArrowRight`** (not
-Ctrl-F) -> Ctrl-P again, landing on the stale `goalColumn=0` instead
-of the actual post-ArrowRight column. Root cause confirmed: there is
-no Key Upgrade for bare ArrowLeft/Right yet, so that keypress is
-handled 100% natively -- none of this plugin's own code runs at all,
-so nothing ever clears the goal column the direct way
-`propertyKeyMoveChar` does for Ctrl-B/F. The user's original "Ctrl-B/F"
-description was an honest description of their general usage, not the
-literal keys in the actual triggering sequence.
+`propertyKeyMoveChar` entry) and triggered it naturally while using
+Excalidraw, rather than keep guessing at a scripted repro. The
+captured log revealed the REAL sequence: Ctrl-P (goalColumn persists
+as 0) -> a **bare native `ArrowRight`** (not Ctrl-F) -> Ctrl-P again,
+landing on the stale `goalColumn=0` instead of the actual
+post-ArrowRight column. Root cause confirmed: there is no Key Upgrade
+for bare ArrowLeft/Right yet, so that keypress is handled 100%
+natively -- none of this plugin's own code runs at all, so nothing
+ever clears the goal column the direct way `propertyKeyMoveChar` does
+for Ctrl-B/F. The original "Ctrl-B/F" description of the usage pattern
+was accurate for the general workflow, just not the literal keys in
+the actual triggering sequence.
 
 Fixed the same way `markActive`'s own "Rule C" gap was (a plain
 native arrow key reaching Selection handling directly, with nothing
@@ -5721,3 +5721,45 @@ Full suite after both this fix and the Ctrl-K fix above: 337 passing /
 1 failing (main group -- the failure is `undoInCellVLStale.e2e.ts`, the
 same pre-existing flaky test, unrelated area) + 18 passing / 3 failing
 (isolated group, the same documented baseline). No regressions.
+
+## 2026-12-31: Yank-pop (M-y) was never wired up for plainTextarea/plainInput
+
+Found while auditing the matrix for other known gaps of the same
+shape as the Ctrl-K fix above: `'yank-pop'`'s own comment in
+`src/main.ts` already said plainTextarea/plainInput were unwired --
+yank-pop was built independently of the surface-matrix generalization,
+after that work had already branched off, and nobody came back to
+close the gap. `'yank'` (Ctrl-Y) already covered both surfaces via
+`propertyKeyYank`.
+
+A second, latent bug surfaced once actually wiring the cell: the
+shared `captureYankPopDomState` helper branched on
+`el.instanceOf(HTMLInputElement)` only. A `<textarea>` would have
+fallen into the OTHER branch (`document.getSelection()` +
+`el.textContent`) -- wrong on both counts, since a `<textarea>`'s own
+selection isn't exposed via the Selection API, and its `textContent`
+doesn't track `.value` after edits. Extended the check to
+`HTMLInputElement || HTMLTextAreaElement`.
+
+`propertyKeyYankPop` (previously typed `HTMLInputElement` only, and
+unconditionally stripping `\n` from every cycled-in kill-ring entry)
+was widened to `TextEditableElement` with the same `stripNewlines`
+flag `propertyKeyYank` already uses -- `plainTextarea` passes `false`
+(a kill-ring entry can legitimately contain an embedded `\n`, e.g.
+from `plainTextareaKillLine`'s own "join with next line" case),
+`plainInput` keeps the default `true`.
+
+✅ Confirmed live first via a throwaway diagnostic (both a bare
+injected `<textarea>` and `<input>`): kill two separate lines/words,
+Ctrl-Y yanks back the most recent, M-y cycles to the other ring entry,
+embedded newlines intact on the textarea. New permanent coverage in
+`yankPopPlainTextarea.e2e.ts` (5 cases): ring cycling on each surface,
+a no-preceding-Yank no-op, and the Set-mark-clearing regression check
+on each surface (mirroring `yankPopTitleProperty.e2e.ts`'s own shape).
+Undo/Redo are a separate, still-open gap for these two surfaces (not
+exercised here on purpose) -- see
+`project_plaintextarea_plaininput_generalization_backlog` memory.
+
+Full suite: 343/343 passing (main group) + 18/21 (isolated group, the
+same documented `propertyCtrlG`/`propertyNameEdit` baseline). No
+regressions.

@@ -115,6 +115,7 @@ export const config: WebdriverIO.Config = {
 		'./specs/yankPopTitleProperty.e2e.ts',
 		'./specs/yankPopPill.e2e.ts',
 		'./specs/yankPopBases.e2e.ts',
+		'./specs/yankPopPlainTextarea.e2e.ts',
 	], [
 		// Isolated in their own group/session, separate from everything
 		// above: propertyCtrlG.e2e.ts(7)/propertyNameEdit.e2e.ts(2)/(12)
