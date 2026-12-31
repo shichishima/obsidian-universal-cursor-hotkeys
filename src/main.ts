@@ -986,6 +986,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: el => this.titleUndo(el, false),
 				propertyMultiInput: el => this.titleUndo(el, false),
 				propertyKey: el => this.titleUndo(el, false),
+				plainTextarea: el => this.titleUndo(el, false),
+				plainInput: el => this.titleUndo(el, false),
 				editor: editor => {
 					if (this.isComposing(editor)) return;
 					this.markActive = false;
@@ -998,6 +1000,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: el => this.titleUndo(el, true),
 				propertyMultiInput: el => this.titleUndo(el, true),
 				propertyKey: el => this.titleUndo(el, true),
+				plainTextarea: el => this.titleUndo(el, true),
+				plainInput: el => this.titleUndo(el, true),
 				editor: editor => {
 					if (this.isComposing(editor)) return;
 					this.markActive = false;
@@ -2427,7 +2431,7 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.markActive = false;
 		execCommandCompat(el.ownerDocument, redo ? 'redo' : 'undo');
-		if (el.instanceOf(HTMLInputElement)) {
+		if (el.instanceOf(HTMLInputElement) || el.instanceOf(HTMLTextAreaElement)) {
 			if (el.selectionStart !== el.selectionEnd) {
 				const caret = el.selectionStart ?? 0;
 				el.setSelectionRange(caret, caret);

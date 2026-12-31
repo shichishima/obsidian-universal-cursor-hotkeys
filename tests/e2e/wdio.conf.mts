@@ -108,6 +108,7 @@ export const config: WebdriverIO.Config = {
 		'./specs/titleFrontmatterBasesUndoRedo.e2e.ts',
 		'./specs/plainTextareaMultilineMovement.e2e.ts',
 		'./specs/plainInputCommands.e2e.ts',
+		'./specs/undoRedoPlainTextarea.e2e.ts',
 		'./specs/excalidrawSetMarkMouseExit.e2e.ts',
 		'./specs/canvasTextCardTableCrossing.e2e.ts',
 		'./specs/canvasFileNodeNavigation.e2e.ts',

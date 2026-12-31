@@ -5763,3 +5763,33 @@ exercised here on purpose) -- see
 Full suite: 343/343 passing (main group) + 18/21 (isolated group, the
 same documented `propertyCtrlG`/`propertyNameEdit` baseline). No
 regressions.
+
+## 2026-12-31: Undo/Redo were never wired up for plainTextarea/plainInput
+
+Same shape of gap as `titleFrontmatterBasesUndoRedo.e2e.ts`'s own fix
+(title/frontmatter/Bases, already shipped) and this session's Yank-pop
+fix just above: `'undo'`/`'redo'` had no `plainTextarea`/`plainInput`
+cell at all, so pressing the recommended `Ctrl-/` hotkey inside e.g.
+Excalidraw's own `<textarea>` did nothing (confirmed live via a
+throwaway diagnostic before touching any code, per the usual policy).
+
+`titleUndo(el, redo)` was already generic (`el: HTMLElement`,
+`execCommandCompat(doc, 'undo'/'redo')`), so wiring the two new cells
+to call it directly was enough -- except its own
+`el.instanceOf(HTMLInputElement)` check needed widening to
+`|| el.instanceOf(HTMLTextAreaElement)` too, the same latent-bug shape
+(and same reason) as `captureYankPopDomState`'s own fix just above.
+
+✅ New `undoRedoPlainTextarea.e2e.ts` (3 cases): a plainTextarea
+Ctrl-/ / Ctrl-Shift-/ round-trip through a real `execCommand`-based
+edit, the same for plainInput, and a no-op check when there's nothing
+to undo. `plainTextareaGoalColumn` needed no extra handling here --
+it already self-heals via this session's earlier
+`selectionchange`-based invalidation fix, since an Undo/Redo moving
+the caret doesn't match `_plainTextareaLastVerticalMove`.
+
+First full-suite run hit a one-off clipboard-API flake around
+`titleYank.e2e.ts` (`navigator.clipboard` itself briefly undefined --
+unrelated to this change, not reproduced on a second run). Re-run
+clean: 346/346 passing (main group) + 18/21 (isolated group, the same
+documented baseline). No regressions.
