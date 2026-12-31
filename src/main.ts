@@ -1037,14 +1037,13 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				propertyText: el => this.titleKillLine(el),
 				propertyMultiInput: el => this.titleKillLine(el),
 				propertyKey: el => this.propertyKeyKillLine(el as HTMLInputElement),
-				// propertyKeyKillLine kills to the end of the VALUE, not the
-				// end of the current LINE -- identical for property NAME's
-				// own single-line value, but a genuinely multi-line
-				// <textarea> (e.g. Excalidraw's own text widget) would kill
-				// past following lines too, a real Emacs-semantics gap kept
-				// here deliberately rather than silently redesigned; needs
-				// its own line-aware rewrite if this surfaces as a problem.
-				plainTextarea: el => this.propertyKeyKillLine(el as HTMLTextAreaElement),
+				// plainTextareaKillLine, NOT propertyKeyKillLine -- a
+				// genuinely multi-line <textarea> (e.g. Excalidraw's own
+				// text widget) needs its own logical-line-aware kill, or
+				// Ctrl-K deletes every following line too. See that
+				// function's own comment for the fix history (confirmed
+				// live as a real bug, not just a theoretical gap).
+				plainTextarea: el => this.plainTextareaKillLine(el as HTMLTextAreaElement),
 				plainInput: el => this.propertyKeyKillLine(el as HTMLInputElement),
 				editor: editor => { if (this.isComposing(editor)) return; this.killLine(editor); },
 			},
@@ -2873,6 +2872,40 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const target = targetStart + Math.min(column, targetEnd - targetStart);
 		this.propertyKeySelect(el, target);
 		this.plainTextareaGoalColumn = column; // persist across a consecutive run
+	}
+
+	// Ctrl-K inside a plainTextarea: same logical-line restriction as
+	// plainTextareaMoveLine/plainTextareaMoveToLineBoundary above — kills to
+	// the end of the current logical (\n-delimited) line only, NOT to the
+	// end of the whole value (propertyKeyKillLine's own convention, correct
+	// for a single-line property NAME/value but wrong here: confirmed live
+	// as a real bug in a genuinely multi-line <textarea> like Excalidraw's
+	// own text widget, where it silently deleted every following line too).
+	// Mirrors the body's own resolveKillLineRangeNonTable: caret before the
+	// line's own end kills just the rest of that line; caret already at the
+	// line's own end kills the single \n instead, joining with the next
+	// line (real Emacs semantics) — no smartJoin equivalent here, since a
+	// plainTextarea has no Markdown leading-whitespace concept to trim.
+	private plainTextareaKillLine(el: HTMLTextAreaElement) {
+		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.markActive = false;
+		this.plainTextareaGoalColumn = null;
+		const caret = this.propertyKeyCaret(el);
+		const value = el.value;
+		const { end: lineEnd } = this.plainTextareaLineBounds(value, caret);
+
+		let killTo: number;
+		if (caret < lineEnd) killTo = lineEnd;
+		else if (lineEnd < value.length) killTo = lineEnd + 1; // also consume the \n, joining with the next line
+		else { el.setSelectionRange(caret, caret); return; } // already at the very end of the value
+
+		el.setSelectionRange(caret, killTo);
+		const killedText = value.slice(caret, killTo);
+		const doc = el.ownerDocument;
+		execCommandCompat(doc, 'delete');
+		this.updateKillCache(killedText);
+		navigator.clipboard.writeText(this.killCache).catch(() => {});
+		this.isKillChaining = true;
 	}
 
 	// Alt-B/Alt-F: reuses findWordSpanOnLine (word-segmentation.ts) — the

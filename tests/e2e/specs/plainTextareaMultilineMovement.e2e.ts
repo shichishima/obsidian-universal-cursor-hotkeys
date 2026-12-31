@@ -1,8 +1,8 @@
 import { browser, expect } from '@wdio/globals'
 import { describe, it, after, before } from 'mocha'
 
-// Home/End/Ctrl-N/P inside a generic plainTextarea (any third-party
-// plugin's own <textarea>, tested here directly against a bare
+// Home/End/Ctrl-N/P/Ctrl-K inside a generic plainTextarea (any third-
+// party plugin's own <textarea>, tested here directly against a bare
 // <textarea> injected into document.body -- the plainTextarea surface
 // detector only checks el.tagName === 'TEXTAREA' via activeElement, so
 // it doesn't need a real Obsidian view/leaf around it at all, and a
@@ -13,7 +13,7 @@ import { describe, it, after, before } from 'mocha'
 // plainTextareaLineBounds' own comment in src/main.ts. Visual-line-
 // wrap-awareness (matching exactly how a real wrapped <textarea> Home/
 // End/Up/Down behaves) is a deferred follow-up, not attempted here.
-describe('plainTextarea: Home/End/Ctrl-N/P respect logical (\\n) line boundaries', function () {
+describe('plainTextarea: Home/End/Ctrl-N/P/Ctrl-K respect logical (\\n) line boundaries', function () {
 	before(async function () {
 		await browser.executeObsidian(({ app }) => {
 			const hm = (app as any).hotkeyManager
@@ -22,6 +22,8 @@ describe('plainTextarea: Home/End/Ctrl-N/P respect logical (\\n) line boundaries
 			hm.setHotkeys('universal-cursor-hotkeys:cursor-up', [{ modifiers: ['Ctrl'], key: 'P' }])
 			hm.setHotkeys('universal-cursor-hotkeys:cursor-down', [{ modifiers: ['Ctrl'], key: 'N' }])
 			hm.setHotkeys('universal-cursor-hotkeys:set-mark', [{ modifiers: ['Ctrl'], key: ' ' }])
+			hm.setHotkeys('universal-cursor-hotkeys:kill-line', [{ modifiers: ['Ctrl'], key: 'K' }])
+			hm.setHotkeys('universal-cursor-hotkeys:yank', [{ modifiers: ['Ctrl'], key: 'Y' }])
 			hm.bake()
 		})
 	})
@@ -37,11 +39,17 @@ describe('plainTextarea: Home/End/Ctrl-N/P respect logical (\\n) line boundaries
 			// into selection-extending moves. Clean up explicitly rather
 			// than relying on whatever runs next to defend itself.
 			;(app as any).plugins.plugins['universal-cursor-hotkeys'].markActive = false
+			// Test (7) leaves isKillChaining=true after its last Ctrl-K --
+			// same cross-spec-leak shape as markActive above, confirmed live
+			// the same way (an unreset chaining flag would silently append
+			// whatever the NEXT spec's own first kill does onto this one's
+			// leftover kill-cache entry instead of starting fresh).
+			;(app as any).plugins.plugins['universal-cursor-hotkeys'].isKillChaining = false
 		})
 	})
 
 	async function injectTextarea(value: string) {
-		await browser.executeObsidian(({ }, value2) => {
+		await browser.executeObsidian(({ app }, value2) => {
 			document.getElementById('uch-diag-textarea')?.remove()
 			const el = document.createElement('textarea')
 			el.id = 'uch-diag-textarea'
@@ -49,6 +57,13 @@ describe('plainTextarea: Home/End/Ctrl-N/P respect logical (\\n) line boundaries
 			document.body.appendChild(el)
 			el.focus()
 			el.setSelectionRange(0, 0)
+			// Each call starts a fresh, unrelated scenario -- break any
+			// Kill Line chain a PREVIOUS test's own last Ctrl-K left armed,
+			// same leak-prevention rationale as the after() hook's own
+			// isKillChaining/markActive resets above (a real native widget
+			// would have broken the chain itself via some intervening
+			// focus/caret-move action; this bare injected element has none).
+			;(app as any).plugins.plugins['universal-cursor-hotkeys'].isKillChaining = false
 		}, value)
 		await browser.pause(100)
 	}
@@ -118,5 +133,55 @@ describe('plainTextarea: Home/End/Ctrl-N/P respect logical (\\n) line boundaries
 		await browser.executeObsidianCommand('universal-cursor-hotkeys:set-mark')
 		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-down')
 		await expect(await selection()).toEqual({ start: 1, end: value.indexOf('two') + 1 })
+	})
+
+	function value() {
+		return browser.executeObsidian(() => (document.getElementById('uch-diag-textarea') as HTMLTextAreaElement).value)
+	}
+
+	// Regression coverage for a real reported bug: plainTextareaKillLine
+	// (src/main.ts) used to reuse propertyKeyKillLine as-is, which kills to
+	// the end of the whole VALUE -- correct for a single-line property NAME/
+	// value, but in a genuinely multi-line <textarea> like Excalidraw's own
+	// text widget, Ctrl-K deleted every following line too instead of just
+	// the rest of the current one. Fixed by giving plainTextarea its own
+	// logical-line-aware kill, mirroring the body's own
+	// resolveKillLineRangeNonTable (end-of-line kills the rest of the line;
+	// already-at-end-of-line kills just the \n, joining with the next line).
+	it('(5) Ctrl-K kills only to the end of the current logical line, not past it', async function () {
+		const value1 = 'short\nmuch longer line here\nmid'
+		await injectTextarea(value1)
+		await setCaret(2) // "sh|ort"
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:kill-line')
+		await expect(await value()).toBe('sh\nmuch longer line here\nmid')
+		await expect(await selection()).toEqual({ start: 2, end: 2 })
+	})
+
+	it('(6) Ctrl-K at the end of a non-last line kills just the \\n, joining with the next line', async function () {
+		const value1 = 'alpha\nbravo\ncharlie'
+		await injectTextarea(value1)
+		await setCaret(5) // end of "alpha"
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:kill-line')
+		await expect(await value()).toBe('alphabravo\ncharlie')
+	})
+
+	it('(7) Ctrl-K is a no-op at the very end of the value, and chained kills round-trip through Yank', async function () {
+		const value1 = 'only one line'
+		await injectTextarea(value1)
+		await setCaret(value1.length)
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:kill-line')
+		await expect(await value()).toBe(value1) // no-op
+
+		const value2 = 'alpha\nbravo'
+		await injectTextarea(value2)
+		await setCaret(0)
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:kill-line') // kills "alpha" -> "\nbravo"
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:kill-line') // chains: kills the \n too -> "bravo"
+		await expect(await value()).toBe('bravo')
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:yank')
+		await expect(await value()).toBe('alpha\nbravo') // the full chained kill ("alpha\n"), not just the last piece
 	})
 })
