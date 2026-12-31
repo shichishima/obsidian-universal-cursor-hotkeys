@@ -5869,3 +5869,76 @@ plainInput.
 locked the now-superseded one-press-exit behavior for this exact
 "Set-mark with no movement, then Ctrl-G" case -- now asserts the first
 Ctrl-G clears the mark and stays, a second Ctrl-G exits.
+
+## 2026-12-31: cursor-top/cursor-bottom (M-</M->) for plainTextarea/plainInput
+
+Same backlog (`project_plaintextarea_plaininput_generalization_backlog`),
+first of 3 more items on a separate branch
+(`feat/plaintextarea-plaininput-backlog-round2`), each its own commit.
+`editor` (CM6)'s own existing implementation is left completely
+untouched -- same precedent as yank-pop/undo-redo/select-all.
+
+Trivially reuses the EXISTING `propertyKeyMoveToLineBoundary`
+(previously only called for `cursor-home`/`cursor-end`) directly --
+despite its name, that function only ever looks at the whole value
+(`el.value.length`/`0`), never at any per-line concept, so it already
+IS "jump to buffer start/end", crossing any embedded newlines. No new
+function needed. For `plainInput` (always single-line) this coincides
+with `cursor-home`/`cursor-end`, harmless, wired for consistency per
+the backlog memo's own note.
+
+✅ New `cursorTopBottomPlainTextarea.e2e.ts` (2 cases): plainTextarea
+jumps across embedded newlines to the whole value's own start/end;
+plainInput coincides with cursor-home/cursor-end.
+
+## 2026-12-31: transpose-chars (Ctrl-T) for plainTextarea/plainInput
+
+Same branch, second item. New `propertyKeyTransposeChars`/
+`resolvePlainTextTransposeCharsRange`, NOT a reuse of the CM6-coupled
+`transposeChars`/`transposeCharsOuter` (`Selection`/`ChangeSpec`-
+coupled) -- a brand-new implementation mirroring
+`resolveTransposeCharsRangeInView`'s exact algorithm and edge cases
+(end-of-line swaps that line's own last two clusters rather than
+crossing into the next line; a non-first line's own start swaps with
+the previous line's own `\n` instead; absolute value start is a
+no-op), scoped to this plugin's own logical (`\n`-delimited) line
+concept via `plainTextareaLineBounds` instead of a real CM6 line.
+`findClusterBreak` (`@codemirror/state`) is a pure string function (no
+`EditorState` needed), so it's reused as-is for grapheme/surrogate-pair
+safety. Mutation technique: `setSelectionRange` to the swap range, then
+`execCommandCompat(doc, 'insertText', insert)` -- same undo-stack-
+integrated pattern every other plainTextarea/plainInput mutator already
+uses; relies on `insertText`'s own native end-of-insertion caret
+placement (always `to`, since `insert` is never a different length
+than the original range) instead of an extra `setSelectionRange` call.
+
+✅ New `transposeCharsPlainTextarea.e2e.ts` (5 cases): mid-line swap,
+end-of-line swap (never crossing into the next line), line-start swap
+with the previous line's own `\n`, absolute-start no-op, plainInput.
+
+## 2026-12-31: uppercase/lowercase/capitalize-word (M-u/l/c) for plainTextarea/plainInput
+
+Same branch, third item. New `propertyKeyTransformWord`/
+`findWordTargetInPlainTextValue`, one shared function (parameterized
+by `transform`) serving all 3 commands, mirroring `transformWord`'s
+own single-dispatcher shape -- NOT a reuse of that CM6-coupled
+function. Same DWIM (do-what-i-mean) rule as the CM6 version: a
+non-empty selection transforms that whole span verbatim; an empty
+selection instead transforms the next word found by searching FORWARD
+from the caret (reusing the existing `findWordSpanOnLine` primitive,
+already used by `propertyKeyMoveWord`), walking across embedded
+newlines via `plainTextareaLineBounds` when the current logical line
+has no more words -- same real-Emacs divergence `transformWord`'s own
+comment documents (the whole word, not point-to-end). `capitalizeText`
+(CJK-aware, already a pure string function) is reused as-is.
+
+✅ New `wordCaseTransformPlainTextarea.e2e.ts` (6 cases): forward word
+search, whole-word DWIM from mid-word, crossing an embedded newline,
+non-empty-selection DWIM, no-word-left no-op, plainInput.
+
+All 13 cases across the 3 new spec files above confirmed green on
+first isolated run (no red/fix cycle needed for any of them -- the
+underlying algorithms were sanity-checked against a standalone port of
+the line/offset math before wiring them into the plugin). Full suite:
+367 passing/0 failing (main group) + 18/21 (isolated group, the same
+documented baseline). No regressions.

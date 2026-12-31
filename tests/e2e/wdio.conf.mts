@@ -119,6 +119,9 @@ export const config: WebdriverIO.Config = {
 		'./specs/yankPopPlainTextarea.e2e.ts',
 		'./specs/selectAllPlainTextarea.e2e.ts',
 		'./specs/plainTextLikeKeyboardQuitTwoStage.e2e.ts',
+		'./specs/cursorTopBottomPlainTextarea.e2e.ts',
+		'./specs/transposeCharsPlainTextarea.e2e.ts',
+		'./specs/wordCaseTransformPlainTextarea.e2e.ts',
 	], [
 		// Isolated in their own group/session, separate from everything
 		// above: propertyCtrlG.e2e.ts(7)/propertyNameEdit.e2e.ts(2)/(12)
