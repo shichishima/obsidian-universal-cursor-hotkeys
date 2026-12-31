@@ -771,6 +771,27 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const quitTitleLikeThenRefocus = (el: HTMLElement) => { this.titleKeyboardQuit(el); quitRefocus(el); };
 		const escapeRedispatch = (el: HTMLElement) =>
 			el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+		// keyboard-quit's plainTextarea/plainInput shape: unlike propertyText/
+		// propertyKey (native bare Escape there needs 2 presses to fully
+		// exit, so Ctrl-G's unconditional 1-press exit is a genuine
+		// accelerant -- see project_property_ctrlg_always_exit_needs_
+		// reexamination), a generic <textarea>/<input>'s own host widget
+		// (e.g. Excalidraw) already exits in 1 press on bare Escape too, so
+		// an unconditional escapeRedispatch here added no value over bare
+		// Escape -- it only ever cost a step when a mark/region was still
+		// active (confirmed live: Mod-A then Ctrl-G left the widget instead
+		// of just deselecting). Two-stage instead, mirroring titleKeyboardQuit's
+		// own "stay put" carve-out: clear mark/selection first, escalate to
+		// escapeRedispatch only once a second Ctrl-G finds nothing left to
+		// clear. markActive alone (no region yet, e.g. right after Set-mark
+		// with no movement) must also count as "something to clear" -- same
+		// as real Emacs, where C-g right after C-SPC cancels the pending
+		// mark-set without leaving the buffer.
+		const plainTextLikeKeyboardQuit = (el: TextEditableElement) => {
+			const hadSomethingToClear = this.markActive || el.selectionStart !== el.selectionEnd;
+			this.propertyKeyKeyboardQuit(el);
+			if (!hadSomethingToClear) escapeRedispatch(el);
+		};
 
 		return {
 			'cursor-home': {
@@ -1263,21 +1284,22 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// quitRefocus doesn't apply here -- that's Properties/Bases-
 				// panel chrome (focus the row/container "exited" into),
 				// meaningless for a generic <textarea> with no such panel
-				// structure around it. escapeRedispatch instead: a generic
-				// <textarea>'s own host widget (e.g. Excalidraw's text-edit
-				// mode) exits on a real Escape via its own JS listener, not
-				// a browser-native default action, and Escape is a distinct
-				// key from Ctrl-G so this doesn't self-collide -- same
-				// confirmed-working redispatch shape already used below for
-				// propertyHeading/propertyRow/propertyAddButton/
-				// basesTableContainer.
-				plainTextarea: el => { this.propertyKeyKeyboardQuit(el as HTMLTextAreaElement); escapeRedispatch(el); },
+				// structure around it. plainTextLikeKeyboardQuit's escalation
+				// path (see its own comment above) uses escapeRedispatch
+				// instead: a generic <textarea>'s own host widget (e.g.
+				// Excalidraw's text-edit mode) exits on a real Escape via
+				// its own JS listener, not a browser-native default action,
+				// and Escape is a distinct key from Ctrl-G so this doesn't
+				// self-collide -- same confirmed-working redispatch shape
+				// already used below for propertyHeading/propertyRow/
+				// propertyAddButton/basesTableContainer.
+				plainTextarea: el => plainTextLikeKeyboardQuit(el as HTMLTextAreaElement),
 				// Same reasoning as plainTextarea above -- a generic <input>
 				// (e.g. a modal's own search/prompt field) has no row to
 				// refocus into either, and its host's own Escape-close
 				// behavior is typically its own JS listener (e.g. Obsidian's
 				// Modal class), not a browser-native default action.
-				plainInput: el => { this.propertyKeyKeyboardQuit(el as HTMLInputElement); escapeRedispatch(el); },
+				plainInput: el => plainTextLikeKeyboardQuit(el as HTMLInputElement),
 				propertyCheckbox: quitRefocus,
 				propertyNumber: quitRefocus,
 				propertyDate: quitRefocus,

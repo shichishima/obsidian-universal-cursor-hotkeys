@@ -30,6 +30,16 @@ import { describe, it, after } from 'mocha'
 // from Ctrl-G so there's no self-collision -- the same confirmed-
 // working redispatch shape already used for propertyHeading/
 // propertyRow/propertyAddButton/basesTableContainer.
+//
+// Test (3) below was later superseded by a two-stage quit (see
+// plainTextLikeKeyboardQuitTwoStage.e2e.ts): an unconditional exit on
+// every Ctrl-G turned out to be "one step too far" when a mark/region
+// was still active (confirmed live: Mod-A then Ctrl-G left the
+// textarea instead of just deselecting). markActive alone, even with
+// no region yet (right after Set-mark with no movement, this test's
+// own setup), now counts as "something to clear" -- the first Ctrl-G
+// only clears it and stays; a second Ctrl-G is needed to actually
+// exit. Updated here rather than left failing.
 describe('Excalidraw: text-edit widget exit behavior (Set-mark clearing, Ctrl-G)', function () {
 	const createdPaths: string[] = []
 
@@ -148,7 +158,7 @@ describe('Excalidraw: text-edit widget exit behavior (Set-mark clearing, Ctrl-G)
 		await expect(await readMarkActive()).toBe(false)
 	})
 
-	it('(3) Ctrl-G exits the textarea via escapeRedispatch, not just a local caret collapse', async function () {
+	it('(3) Ctrl-G two-stage quit: first clears the armed mark and stays, a second Ctrl-G then exits via escapeRedispatch', async function () {
 		await enterTextEdit(500, 'quit')
 		await expect(await activeElementTag()).toBe('TEXTAREA')
 
@@ -160,6 +170,11 @@ describe('Excalidraw: text-edit widget exit behavior (Set-mark clearing, Ctrl-G)
 		await browser.pause(300)
 
 		await expect(await readMarkActive()).toBe(false)
-		await expect(await activeElementTag()).not.toBe('TEXTAREA')
+		await expect(await activeElementTag()).toBe('TEXTAREA') // mark alone counted as "something to clear" -- stage 1 only, stays
+
+		await browser.keys(['Control', 'g'])
+		await browser.pause(300)
+
+		await expect(await activeElementTag()).not.toBe('TEXTAREA') // nothing left to clear -- stage 2 exits
 	})
 })
