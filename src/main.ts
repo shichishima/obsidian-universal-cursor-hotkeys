@@ -966,6 +966,8 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				editor: editor => { if (this.isComposing(editor)) return; this.moveCursorWord(editor, false); },
 			},
 			'select-all': {
+				plainTextarea: el => this.propertyKeySelectAll(el as HTMLTextAreaElement),
+				plainInput: el => this.propertyKeySelectAll(el as HTMLInputElement),
 				editor: editor => { if (this.isComposing(editor)) return; this.selectAll(editor); },
 			},
 			'delete-char': {
@@ -2977,6 +2979,19 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const caret = this.propertyKeyCaret(el);
 		this.markActive = true;
 		el.setSelectionRange(caret, caret);
+	}
+
+	// Mod-A: selects the whole current value, the input-selection
+	// equivalent of CM6's own selectAll (see that function's own comment).
+	// No table-cell concept here (a plain <input>/<textarea> is never a
+	// Live Preview table cell), so unlike selectAll this never needs the
+	// inTable branch — it's always the "select everything" case.
+	private propertyKeySelectAll(el: TextEditableElement) {
+		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
+		this.plainTextareaGoalColumn = null; // selecting everything is not a vertical-goal continuation
+		this.isKillChaining = false;
+		el.select();
+		this.markActive = true;
 	}
 
 	// Ctrl-G: clears markActive and collapses to the current caret — the

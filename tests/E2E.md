@@ -5793,3 +5793,31 @@ First full-suite run hit a one-off clipboard-API flake around
 unrelated to this change, not reproduced on a second run). Re-run
 clean: 346/346 passing (main group) + 18/21 (isolated group, the same
 documented baseline). No regressions.
+
+## 2026-12-31: Select all (Mod-A) was never wired up for plainTextarea/plainInput
+
+Same backlog, same root shape again: `'select-all'` had only an
+`editor` cell, so Mod-A inside a generic `<textarea>`/`<input>` fell
+through to Obsidian's own native "Select all" core command, which
+doesn't check real DOM focus and left the actual element's own
+selection collapsed (confirmed live via a throwaway diagnostic before
+touching any code). Unlike the editor surface's own `selectAll`, no
+table-cell concept applies to a plain `<textarea>`/`<input>` -- new
+`propertyKeySelectAll(el)` helper is a plain `el.select()`, with the
+same `_recenterStep`/`plainTextareaGoalColumn`/`isKillChaining` resets
+every other `propertyKey*` mutator already does, plus `markActive =
+true` afterward, mirroring CM6's own `selectAll` function's documented
+behavior (a genuine Select all arms the mark so the very next
+Ctrl-B/F/N/P/A/E continues extending from the new selection instead of
+just moving).
+
+✅ New `selectAllPlainTextarea.e2e.ts` (4 cases): plainTextarea and
+plainInput each select their whole value on Mod-A, a following Ctrl-F
+extends rather than collapsing (confirms the mark armed), and Mod-A on
+an empty value is a safe no-op.
+
+Full suite: first run hit 1 unrelated failure in
+`undoInCellVLStale.e2e.ts` (a table word-wrap/undo test with no
+connection to this change, previously verified zero-flake across 13+
+runs) -- re-run came back fully clean: 350/350 passing (main group) +
+18/21 (isolated group, the same documented baseline). No regressions.
