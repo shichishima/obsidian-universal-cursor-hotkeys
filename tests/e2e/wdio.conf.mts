@@ -108,6 +108,7 @@ export const config: WebdriverIO.Config = {
 		'./specs/titleFrontmatterBasesUndoRedo.e2e.ts',
 		'./specs/plainTextareaMultilineMovement.e2e.ts',
 		'./specs/plainInputCommands.e2e.ts',
+		'./specs/undoRedoPlainTextarea.e2e.ts',
 		'./specs/excalidrawSetMarkMouseExit.e2e.ts',
 		'./specs/canvasTextCardTableCrossing.e2e.ts',
 		'./specs/canvasFileNodeNavigation.e2e.ts',
@@ -115,6 +116,8 @@ export const config: WebdriverIO.Config = {
 		'./specs/yankPopTitleProperty.e2e.ts',
 		'./specs/yankPopPill.e2e.ts',
 		'./specs/yankPopBases.e2e.ts',
+		'./specs/yankPopPlainTextarea.e2e.ts',
+		'./specs/selectAllPlainTextarea.e2e.ts',
 	], [
 		// Isolated in their own group/session, separate from everything
 		// above: propertyCtrlG.e2e.ts(7)/propertyNameEdit.e2e.ts(2)/(12)
