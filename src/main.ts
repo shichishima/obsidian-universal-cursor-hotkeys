@@ -955,6 +955,15 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// See BASES_NON_TABLE_CONTAINER_SELECTOR's own comment -- same
 				// host-corruption class, same fix, on Bases' other 3 views.
 				basesNonTableContainer: false,
+				// propertyKeyMoveToLineBoundary already operates on the WHOLE
+				// value (el.value.length/0), not on any per-line concept --
+				// exactly "jump to buffer start/end" for a plainTextarea too,
+				// crossing any embedded newlines (see that function's own
+				// comment). For plainInput this coincides with cursor-home,
+				// same as propertyKey/plainInput's own cursor-home cell
+				// above -- harmless, wired for consistency.
+				plainTextarea: el => this.propertyKeyMoveToLineBoundary(el as HTMLTextAreaElement, false),
+				plainInput: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, false),
 				editor: editor => { if (this.isComposing(editor)) return; this.jumpToBufferEdge(editor, false); },
 			},
 			'cursor-bottom': {
@@ -962,6 +971,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 				// basesNonTableContainer cells above.
 				basesTableContainer: false,
 				basesNonTableContainer: false,
+				// See cursor-top's own identical plainTextarea/plainInput
+				// cells above.
+				plainTextarea: el => this.propertyKeyMoveToLineBoundary(el as HTMLTextAreaElement, true),
+				plainInput: el => this.propertyKeyMoveToLineBoundary(el as HTMLInputElement, true),
 				editor: editor => { if (this.isComposing(editor)) return; this.jumpToBufferEdge(editor, true); },
 			},
 			'word-right': {
@@ -2875,7 +2888,14 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		this.propertyKeySelect(el, target);
 	}
 
-	private propertyKeyMoveToLineBoundary(el: HTMLInputElement, forward: boolean) {
+	// Despite the name, this only ever looks at the WHOLE value
+	// (el.value.length/0), never at any notion of "line" -- correct for
+	// a plain <input> (always single-line, so "line" and "whole value"
+	// coincide) and, not coincidentally, exactly what cursor-top/
+	// cursor-bottom need too (jump to the start/end of the whole value,
+	// crossing any embedded newlines) -- see those cells' own comments
+	// below for why they reuse this same function for plainTextarea.
+	private propertyKeyMoveToLineBoundary(el: TextEditableElement, forward: boolean) {
 		this._recenterStep = 0; // see onload's own focusin/selectionchange listeners' comment for why keyboard-driven widget entry/caret-move needs an explicit reset too
 		this.isKillChaining = false;
 		this.plainTextareaGoalColumn = null; // horizontal-intent move, not a vertical-goal continuation
