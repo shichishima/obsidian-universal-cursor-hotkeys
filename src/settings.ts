@@ -376,8 +376,16 @@ const bare = (key: string): { mac: KeyUpgradeHotkey; win: KeyUpgradeHotkey } => 
 	return { mac: hk, win: hk };
 };
 const KEY_UPGRADE_DEFS: readonly KeyUpgradeDef[] = [
-	{ group: 'navBasics', label: 'Column-aware',      commandId: 'cursor-up',   ...bare('ArrowUp')   },
-	{ group: 'navBasics', label: 'Column-aware',      commandId: 'cursor-down', ...bare('ArrowDown') },
+	{ group: 'navBasics', label: 'Column-aware & region expansion', commandId: 'cursor-up',   ...bare('ArrowUp')   },
+	{ group: 'navBasics', label: 'Column-aware & region expansion', commandId: 'cursor-down', ...bare('ArrowDown') },
+	// Unlike Up/Down, bare Left/Right has no independent native-gap-fixing
+	// value of its own (confirmed live: native arrow keys already cross
+	// table cell/row boundaries and exit the table cleanly with zero UCH
+	// involvement) -- "Region expansion" is its only real benefit, so it's
+	// labeled honestly without a table/column-aware claim that would be
+	// false.
+	{ group: 'navBasics', label: 'Region expansion',  commandId: 'cursor-left',  ...bare('ArrowLeft')  },
+	{ group: 'navBasics', label: 'Region expansion',  commandId: 'cursor-right', ...bare('ArrowRight') },
 	{ group: 'navBasics', label: '3-step Smart home', commandId: 'cursor-home', ...bare('Home')      },
 	{ group: 'navBasics', label: 'Table-aware',       commandId: 'cursor-end',  ...bare('End')       },
 	// Windows' own document-start/end convention uses Home/End (Ctrl+Home /

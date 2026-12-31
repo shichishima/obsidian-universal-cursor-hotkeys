@@ -123,6 +123,7 @@ export const config: WebdriverIO.Config = {
 		'./specs/transposeCharsPlainTextarea.e2e.ts',
 		'./specs/wordCaseTransformPlainTextarea.e2e.ts',
 		'./specs/titlePropertyFallthroughGeneralizedCommands.e2e.ts',
+		'./specs/keyUpgradeBareLeftRightRegionExpansion.e2e.ts',
 	], [
 		// Isolated in their own group/session, separate from everything
 		// above: propertyCtrlG.e2e.ts(7)/propertyNameEdit.e2e.ts(2)/(12)
