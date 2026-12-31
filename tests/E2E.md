@@ -5821,3 +5821,51 @@ Full suite: first run hit 1 unrelated failure in
 connection to this change, previously verified zero-flake across 13+
 runs) -- re-run came back fully clean: 350/350 passing (main group) +
 18/21 (isolated group, the same documented baseline). No regressions.
+
+## 2026-12-31: Ctrl-G (keyboard-quit) for plainTextarea/plainInput was "one step too far" when a mark/region was still active
+
+User-reported via live usage, separate branch
+(`fix/plaintextarea-plaininput-ctrlg-two-stage-quit`) from the feature
+branch above: pressing Mod-A (select-all) then Ctrl-G inside a generic
+`<textarea>`/`<input>` exited the widget entirely instead of just
+deselecting. Root cause: the `plainTextarea`/`plainInput` matrix cells
+for `'keyboard-quit'` called `propertyKeyKeyboardQuit` (clear
+`markActive`, collapse to caret) and then UNCONDITIONALLY
+`escapeRedispatch` (exit the widget) every time, regardless of what
+state it found.
+
+This is intentionally different from `propertyText`/`propertyKey`'s
+own "always exits in one press" convention, which stays unchanged --
+see `project_property_ctrlg_always_exit_needs_reexamination`: for
+those, a real bare Escape needs 2 native presses to fully exit, so
+Ctrl-G's unconditional 1-press exit is a genuine accelerant. A generic
+`<textarea>`/`<input>`'s own host widget (e.g. Excalidraw) already
+exits in 1 press on bare Escape too, so the unconditional
+`escapeRedispatch` here never added any value over bare Escape -- it
+only ever cost a step when a mark/region was still active.
+
+Fix: a new shared `plainTextLikeKeyboardQuit(el)` helper (next to
+`escapeRedispatch`/`quitRefocus` in `buildCommandSurfaceMatrix`),
+used by both the `plainTextarea` and `plainInput` cells. Checks BEFORE
+calling `propertyKeyKeyboardQuit` whether there was anything to clear
+(`this.markActive` true, OR the selection non-collapsed). If so, only
+clears it and stays in the widget. If nothing was active already,
+calls `propertyKeyKeyboardQuit` (a no-op in that case) and escalates
+to `escapeRedispatch` to actually exit -- mirroring `titleKeyboardQuit`'s
+own "stay put" carve-out. `markActive` alone, even with the selection
+still collapsed (e.g. right after Set-mark with no movement yet),
+counts as "something to clear" too -- same as real Emacs, where C-g
+right after C-SPC cancels the pending mark-set without leaving the
+buffer.
+
+✅ New `plainTextLikeKeyboardQuitTwoStage.e2e.ts` (4 cases): a
+non-collapsed selection or a bare armed mark each only collapse/clear
+on the first Ctrl-G and stay in the widget, with a second Ctrl-G then
+exiting; nothing active at all still exits in a single press (no
+regression for the common case); covers both plainTextarea and
+plainInput.
+
+🔧 Updated `excalidrawSetMarkMouseExit.e2e.ts` test (3), which had
+locked the now-superseded one-press-exit behavior for this exact
+"Set-mark with no movement, then Ctrl-G" case -- now asserts the first
+Ctrl-G clears the mark and stays, a second Ctrl-G exits.
