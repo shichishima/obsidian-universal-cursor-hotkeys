@@ -5620,3 +5620,104 @@ exactly the documented baseline back (12 passing / 2 failing +
 load, not caused by this change -- these specs run in their own
 separate Obsidian session per file and have no code path connecting
 to the slash-command plugin at all.
+
+## 2026-12-31: Ctrl-K inside a plainTextarea deleted past the current line
+
+User-reported bug (Excalidraw's own multi-line text widget): Ctrl-K
+deleted every following line too, not just the rest of the current
+one. Root cause: the `kill-line` matrix's `plainTextarea` cell reused
+`propertyKeyKillLine` as-is, which kills to the end of the whole
+VALUE -- correct for a single-line property NAME/value (where "end of
+value" and "end of line" are identical), but wrong for a genuinely
+multi-line `<textarea>`. This gap was already flagged in a code
+comment at the time ② (the `plainTextarea`/`plainInput` generalization)
+shipped, deliberately left unfixed until it "surfaces as a problem" --
+it did.
+
+Fixed with a new `plainTextareaKillLine`, mirroring the body's own
+`resolveKillLineRangeNonTable`: caret before the line's own end kills
+just the rest of that line; caret already at the line's own end kills
+the single `\n` instead, joining with the next line (real Emacs
+semantics, matching `smartJoin`-less since a plainTextarea has no
+Markdown leading-whitespace concept to trim); already at the very end
+of the whole value is a no-op.
+
+✅ Extended `plainTextareaMultilineMovement.e2e.ts` (same logical-
+line-boundary theme as its existing Home/End/Ctrl-N/P coverage) with
+3 new cases -- (5) kills only to end of line, (6) at end-of-line joins
+with the next line, (7) no-op at the very end + a chained-kill/Yank
+round-trip. Also added an `isKillChaining = false` reset inside
+`injectTextarea` itself, needed once multiple independent kill-line
+scenarios share the same describe block (confirmed live: without it,
+test N's own kill-ring entry silently chained onto test N-1's leftover
+kill, since nothing else breaks the chain between two unrelated bare-
+injected-element scenarios the way a real widget's own focus/caret
+events would).
+
+**Pitfall hit while verifying**: the fix initially appeared to do
+nothing (test (1) showed the entire rest of the value deleted, same
+as the OLD bug) -- turned out `main.js` was stale (last built before
+the fix was written; no `npm run dev` watcher was running in this
+session). `npm run build` first, always, before trusting a live E2E
+result against a freshly-edited `src/`.
+
+Also confirmed live against a real Excalidraw text-edit widget
+(3-line text, Ctrl-K at the end of line 1 -> `"line1line2\nline3"`,
+not `"line1"` alone), not just the bare injected `<textarea>` stand-in.
+
+Full suite after this fix: 336/336 passing (main group) + 18/21
+(isolated group, the same documented `propertyCtrlG`/`propertyNameEdit`
+baseline, unaffected).
+
+## 2026-12-31: plainTextareaGoalColumn went stale across a bare ArrowLeft/Right or a mouse click
+
+User-reported bug, found while investigating a separate (still
+unreproduced) report about Ctrl-N/P vs bare Up/Down column handling:
+"(1) Ctrl-N/P vertically, (2) Ctrl-B/F horizontally, (3) bare Up/Down
+vertically again -- step (3) lands on step (1)'s own column, not the
+actual current one." That specific 3-step repro never reproduced on
+demand (tried against both a bare injected `<textarea>` and a real
+Excalidraw widget, Key Upgrades on and off for Up/Down) -- `Ctrl-B/F`
+(via `propertyKeyMoveChar`) already explicitly resets
+`plainTextareaGoalColumn = null` on every press, so that specific
+sequence should always self-heal.
+
+Instrumented with temporary `console.log('[UCH-plaintextarea-debug]
+...')` lines (raw keydown + `plainTextareaMoveLine` entry/exit +
+`propertyKeyMoveChar` entry) and asked the user to trigger it
+naturally while using Excalidraw, rather than keep guessing at a
+scripted repro. The captured log revealed the REAL sequence: Ctrl-P
+(goalColumn persists as 0) -> a **bare native `ArrowRight`** (not
+Ctrl-F) -> Ctrl-P again, landing on the stale `goalColumn=0` instead
+of the actual post-ArrowRight column. Root cause confirmed: there is
+no Key Upgrade for bare ArrowLeft/Right yet, so that keypress is
+handled 100% natively -- none of this plugin's own code runs at all,
+so nothing ever clears the goal column the direct way
+`propertyKeyMoveChar` does for Ctrl-B/F. The user's original "Ctrl-B/F"
+description was an honest description of their general usage, not the
+literal keys in the actual triggering sequence.
+
+Fixed the same way `markActive`'s own "Rule C" gap was (a plain
+native arrow key reaching Selection handling directly, with nothing
+else to clear the mark): the existing `selectionchange` document
+listener (passive, no key interception -- confirmed NOT `scope-push`,
+and confirmed via a live diagnostic that `selectionchange` fires for
+a plain `<textarea>`'s own `selectionStart`/`End` changes too, not
+just `document.getSelection()`) now also invalidates
+`plainTextareaGoalColumn` whenever the caret it observes doesn't match
+`_plainTextareaLastVerticalMove` -- what `plainTextareaMoveLine` itself
+most recently, intentionally set the caret to. Any OTHER caret change
+(bare ArrowLeft/Right today, a mouse click, or anything else bypassing
+this plugin's own code) fails that comparison and gets cleared.
+
+✅ Extended `plainTextareaMultilineMovement.e2e.ts` with (8) a bare
+native `ArrowRight` x5 correctly invalidating a stale goal column from
+an earlier Ctrl-N/P run, and (9) the same for a `setSelectionRange`-
+based reposition (mouse-click stand-in). A third scripted check
+(consecutive Ctrl-N/N/P chaining with NO intervening move) confirmed
+the fix doesn't false-positive and break legitimate chaining.
+
+Full suite after both this fix and the Ctrl-K fix above: 337 passing /
+1 failing (main group -- the failure is `undoInCellVLStale.e2e.ts`, the
+same pre-existing flaky test, unrelated area) + 18 passing / 3 failing
+(isolated group, the same documented baseline). No regressions.

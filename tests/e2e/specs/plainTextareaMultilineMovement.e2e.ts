@@ -184,4 +184,49 @@ describe('plainTextarea: Home/End/Ctrl-N/P/Ctrl-K respect logical (\\n) line bou
 		await browser.executeObsidianCommand('universal-cursor-hotkeys:yank')
 		await expect(await value()).toBe('alpha\nbravo') // the full chained kill ("alpha\n"), not just the last piece
 	})
+
+	// Regression coverage for a real reported bug: plainTextareaGoalColumn
+	// (src/main.ts) used to be cleared only by this plugin's OWN commands
+	// (propertyKeyMoveChar etc.) -- a bare ArrowLeft/Right keypress (no Key
+	// Upgrade exists for them yet, so it's handled 100% natively) or a
+	// mouse click moves the caret with none of this plugin's own code
+	// running at all, so the goal column from an earlier Ctrl-P/N run was
+	// never invalidated. Confirmed live via console logging the user
+	// captured while reproducing it by hand (Ctrl-P/N, then a bare native
+	// ArrowRight, then Ctrl-P/N again landed on the STALE column instead of
+	// the actual current one). Fixed by having the 'selectionchange'
+	// listener invalidate it whenever the caret it observes doesn't match
+	// what plainTextareaMoveLine itself most recently, intentionally set
+	// it to -- same technique already proven for markActive's own "Rule C".
+	it('(8) a bare ArrowRight (native, no Key Upgrade) invalidates a stale goal column from an earlier Ctrl-N/P run', async function () {
+		const value1 = 'short\nmuch longer line here\nmid'
+		await injectTextarea(value1)
+		await setCaret(2) // "sh|ort"
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-down') // goalColumn persists as 2
+		const line1Start = value1.indexOf('much')
+		await expect(await selection()).toEqual({ start: line1Start + 2, end: line1Start + 2 })
+
+		for (let i = 0; i < 5; i++) await browser.keys(['ArrowRight']) // bare native move to column 7 -- UCH never runs
+		await expect(await selection()).toEqual({ start: line1Start + 7, end: line1Start + 7 })
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-down')
+		const line2Start = value1.indexOf('mid')
+		// clamped to column 7 (-> "mid"'s own end, 3 chars), NOT the stale goalColumn=2.
+		await expect(await selection()).toEqual({ start: line2Start + 3, end: line2Start + 3 })
+	})
+
+	it('(9) a mouse-click-equivalent reposition also invalidates a stale goal column', async function () {
+		const value1 = 'short\nmuch longer line here\nmid'
+		await injectTextarea(value1)
+		await setCaret(2)
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-down') // goalColumn persists as 2
+
+		const line1Start = value1.indexOf('much')
+		await setCaret(line1Start + 10) // mouse-click stand-in: a selectionchange with no UCH command involved
+
+		await browser.executeObsidianCommand('universal-cursor-hotkeys:cursor-down')
+		const line2Start = value1.indexOf('mid')
+		await expect(await selection()).toEqual({ start: line2Start + 3, end: line2Start + 3 }) // clamped to col10, not stale col2
+	})
 })

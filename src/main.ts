@@ -575,8 +575,30 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 	// with, so this intentionally only tracks LOGICAL (\n-delimited)
 	// lines for now, same simplification as plainTextareaLineBounds
 	// below. Reset to null by every other plainTextarea-reachable
-	// command, same invalidation shape as isKillChaining.
+	// command, same invalidation shape as isKillChaining -- PLUS, see
+	// _plainTextareaLastVerticalMove's own comment just below, an
+	// unconditional invalidation on any OTHER caret move the
+	// 'selectionchange' listener observes, since a bare ArrowLeft/Right
+	// (no Key Upgrade exists for them yet) or a mouse click never runs
+	// any of this plugin's own code at all to clear it the direct way.
 	private plainTextareaGoalColumn: number | null = null;
+	// What plainTextareaMoveLine itself most recently, intentionally set
+	// the caret to -- confirmed live as a real bug without this: a bare
+	// ArrowLeft/Right keypress (plain textarea surface has no Key Upgrade
+	// for them, so it's handled 100% natively, never reaching
+	// propertyKeyMoveChar's own plainTextareaGoalColumn = null) moves the
+	// caret with NONE of this plugin's own code running at all, leaving
+	// plainTextareaGoalColumn stale for the NEXT Ctrl-P/N. The
+	// 'selectionchange' listener below (same technique already proven for
+	// markActive's own "Rule C" -- a plain native arrow collapsing a
+	// selection reaches Selection handling directly, with nothing else to
+	// clear the mark) catches this after the fact: if the caret it
+	// observes doesn't match what THIS field says was just intentionally
+	// set, some other, uninstrumented action moved it, so the goal column
+	// is stale and gets cleared. el is tracked alongside the caret so a
+	// coincidental same-offset match on a DIFFERENT element can't false-
+	// positive as "no change".
+	private _plainTextareaLastVerticalMove: { el: HTMLTextAreaElement; caret: number } | null = null;
 	private killCache: string = '';
 	// Yank-pop (M-y, CM6 only for now -- title/property not yet
 	// supported, see project_upcoming_tasks memory). killCache above
@@ -1674,6 +1696,24 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		this.registerDomEvent(doc, 'selectionchange', () => {
 			this._recenterStep = 0;
 			this.maybeAutoArmNativeMark(doc);
+			// plainTextareaGoalColumn invalidation -- see
+			// _plainTextareaLastVerticalMove's own field comment. A bare
+			// ArrowLeft/Right keypress (no Key Upgrade exists for them yet)
+			// or a mouse click moves a plainTextarea's caret with none of
+			// this plugin's own code running at all, so nothing else ever
+			// clears a stale goal column left over from an earlier Ctrl-P/
+			// N run. Confirmed live as a real bug this way. Reading the
+			// caret fresh here (not anything captured per-event) is safe
+			// even if plainTextareaMoveLine fires again before this queued
+			// listener call runs -- both sides always compare against
+			// whatever the LATEST state actually is.
+			const active = doc.activeElement;
+			if (this.plainTextareaGoalColumn !== null && active instanceof HTMLTextAreaElement) {
+				const last = this._plainTextareaLastVerticalMove;
+				if (!last || last.el !== active || last.caret !== this.propertyKeyCaret(active)) {
+					this.plainTextareaGoalColumn = null;
+				}
+			}
 		});
 
 		// A bare-ESC Key Upgrade (app.hotkeyManager.setHotkeys claiming the
@@ -2872,6 +2912,10 @@ export default class universalCursorHotkeysPlugin extends Plugin {
 		const target = targetStart + Math.min(column, targetEnd - targetStart);
 		this.propertyKeySelect(el, target);
 		this.plainTextareaGoalColumn = column; // persist across a consecutive run
+		// Record this as the last intentional move so the 'selectionchange'
+		// listener can tell it apart from some other, uninstrumented caret
+		// move -- see _plainTextareaLastVerticalMove's own field comment.
+		this._plainTextareaLastVerticalMove = { el, caret: target };
 	}
 
 	// Ctrl-K inside a plainTextarea: same logical-line restriction as
