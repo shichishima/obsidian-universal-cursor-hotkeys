@@ -5942,3 +5942,67 @@ underlying algorithms were sanity-checked against a standalone port of
 the line/offset math before wiring them into the plugin). Full suite:
 367 passing/0 failing (main group) + 18/21 (isolated group, the same
 documented baseline). No regressions.
+
+## 2026-12-31: title/propertyText/propertyMultiInput/propertyKey fallthrough fix for cursor-top/bottom, select-all, transpose-chars, word-case
+
+Confirmed real gap, reported live: running `uppercase-word` while the
+title field was focused left the title itself UNCHANGED and silently
+uppercased the BODY instead, cursor staying visually in the title the
+whole time. Root cause: unlike every sibling command (`undo`/`redo`/
+`kill-region`/`kill-line`/`kill-word-left`/`kill-word-right`/`yank`/
+`yank-pop`), the `cursor-top`/`cursor-bottom`/`select-all`/
+`transpose-chars`/`uppercase-word`/`lowercase-word`/`capitalize-word`
+matrix rows never had `title`/`propertyText`/`propertyMultiInput`/
+`propertyKey` cells at all (only `plainTextarea`/`plainInput`/
+`editor`) -- added across the last 2 branches without noticing the
+gap. `makeSurfaceCheckCallback`'s `ELEMENT_SURFACE_IDS` loop found no
+cell to claim the key for those surfaces, fell through to `row.editor`,
+and `resolveFocusedEditor`'s own unconditional last-resort fallback
+(`return plugin.app.workspace.activeEditor?.editor`) returned the
+BODY's editor regardless of where real DOM focus actually was.
+Confirmed live via a throwaway diagnostic (`browser.executeObsidianCommand`)
+before writing any fix.
+
+Fix adds real cells for all 4 missing surfaces, matching every sibling
+command's own convention exactly -- not mere `false` declines:
+- New `titleMoveToBoundary` (cursor-top/bottom): title's own
+  whole-value equivalent, deliberately NOT reusing
+  `titleMoveToLineBoundary` (that one's visual-line escalation is
+  Home/End-only) -- `Selection.modify(..., 'documentboundary')`
+  directly, same primitive that function's own Home/End-OFF branch uses.
+- New `titleSelectAll` (select-all): `Selection.selectAllChildren`.
+- New `resolveTitleTransposeCharsRange`/`titleTransposeChars`
+  (transpose-chars): title's own flat-text version of
+  `resolvePlainTextTransposeCharsRange`'s algorithm (start/end fixed
+  at 0/text.length, no logical-line concept needed).
+- New `titleTransformWord` (uppercase/lowercase/capitalize-word): same
+  DWIM as `propertyKeyTransformWord`, reusing `findWordSpanOnLine`
+  directly (deliberately NOT native `Selection.modify('word', ...)`,
+  which only extends to a word's own end and would miss the portion
+  of a mid-word caret's own word that comes before it).
+
+All 4 new helpers are shared across `title`/`propertyText`/
+`propertyMultiInput` (every one of them a contenteditable, same "flat
+text" assumption `titleKillLine`/`titleKillWord` already rely on).
+`propertyKey` is a real `<input>`, so its cells just reuse the
+existing `propertyKeyMoveToLineBoundary`/`propertyKeySelectAll`/
+`propertyKeyTransposeChars`/`propertyKeyTransformWord` as-is.
+Bases cells deliberately NOT added -- confirmed `undo`/`redo` (the
+established "good" precedent commands) also have no Bases cells at
+all, so this isn't a new gap, just matching the existing, already-
+accepted scope.
+
+✅ New `titlePropertyFallthroughGeneralizedCommands.e2e.ts` (7 cases):
+title select-all/uppercase-word/transpose-chars/cursor-top+bottom,
+frontmatter text-property uppercase-word, property-name-field
+uppercase-word, frontmatter multi-select composing-input select-all --
+every case also asserts the body's own text is untouched. All 7 green
+on first isolated run. Full suite: first run showed a 63-failure
+cluster spanning ~20 unrelated title/property spec files while the
+terminal (not the test Electron window) was frontmost -- the known
+RAF-throttling flakiness mechanism (see
+`feedback_e2e_check_machine_awake_before_debugging`); a same-scale
+rerun came back clean (373 passing/1 known-flaky
+`undoInCellVLStale.e2e.ts` failure, same documented 18/21 isolated-
+group baseline), confirming the cluster was pure flakiness, not a
+regression.

@@ -13,6 +13,7 @@
 - **Key Upgrades no longer swallow native Bases behavior** — even with Key Upgrades on, Home/End in a Bases table now jumps to the first/last column, Page Up/Down scrolls the table up/down, and the arrow keys move the selected cell. Everywhere else in Bases — Document start/end in any view, and every Key Upgrade in a Cards/List/Kanban view — now does nothing instead of moving the underlying note's own cursor. Present since Bases support was added (0.13.0).
 - **Quick setup assistant no longer hides a real conflict for a command with no recommended hotkey** — it showed 🟢Custom instead of 🔴Conflict, contrary to its own documented behavior. Present since the Quick setup assistant was added (0.11.0).
 - **Deselect (Ctrl-G) now closes an open `[[`/`#`/`![[`/slash-command suggester popup**, instead of leaving it open and running against the editor underneath. Present since Deselect was added (0.12.0).
+- **Select all, Cursor TOP/BOTTOM, Transpose chars, and Uppercase/Lowercase/Capitalize word no longer silently run against the note body while focus is on the title or a frontmatter property.** Present since title/Properties panel support was added (0.13.0).
 
 ## [0.14.1] - 2026-12-10
 
