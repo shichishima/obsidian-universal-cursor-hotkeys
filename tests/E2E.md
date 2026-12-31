@@ -6006,3 +6006,40 @@ rerun came back clean (373 passing/1 known-flaky
 `undoInCellVLStale.e2e.ts` failure, same documented 18/21 isolated-
 group baseline), confirming the cluster was pure flakiness, not a
 regression.
+
+## 2026-12-31: bare ArrowLeft/ArrowRight Key Upgrade ("Region expansion")
+
+New `KEY_UPGRADE_DEFS` entries (`src/settings.ts`) binding bare
+ArrowLeft/ArrowRight to `cursor-left`/`cursor-right`, mirroring the
+existing bare Up/Down Key Upgrade's own shape. Decided 2026-12-31: unlike
+Up/Down, bare Left/Right has no independent native-gap-fixing value of
+its own (verified live beforehand that native arrow keys already cross
+table cell/row boundaries and exit the table cleanly on their own) --
+its only real benefit is exposing `moveCursorLeft`/`Right`'s own
+pre-existing `markActive` branch (identical to `moveCursorUp`/`Down`'s)
+via a bare-key binding, so a Shift+Arrow-armed selection gets EXTENDED
+by a later plain arrow press instead of collapsed -- the same "region
+expansion" interaction Up/Down's Key Upgrade already has. No
+command-logic change in `main.ts` was needed -- `cursor-left`/
+`cursor-right`'s surface-matrix row (including Bases'
+`redispatchWithEvacuation` self-collision guard) already existed and
+is already covered by the pre-existing, passing
+`basesArrowKeyUpgradeSelfCollision.e2e.ts` (fixed 2026-12-07, predates
+this Key Upgrade's own Settings UI exposure) -- not duplicated here.
+Existing bare Up/Down Key Upgrade's own label relabeled from
+"Column-aware" to "Column-aware & region expansion"; new entries
+labeled "Region expansion" only (no table/column-aware claim, since
+that would be false for Left/Right).
+
+Confirmed live via a throwaway diagnostic before writing any test:
+Shift+ArrowLeft x2 (armed `markActive`, selected "ld"), then a bare
+ArrowLeft extended to "rld" rather than collapsing -- exactly the
+intended interaction.
+
+✅ New `keyUpgradeBareLeftRightRegionExpansion.e2e.ts` (3 cases):
+Shift+ArrowLeft/Right arms the mark then a bare press extends it (not
+collapses), and a regression case confirming bare Left/Right with NO
+active mark still just moves the cursor normally. All 3 green on
+first isolated run. Full suite: 376 passing/1 known-flaky
+(`undoInCellVLStale.e2e.ts`) + 18/21 isolated-group baseline, same as
+the previous entry's own confirmed-clean numbers. No regressions.
